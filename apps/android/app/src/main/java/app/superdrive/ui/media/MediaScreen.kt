@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -116,6 +117,8 @@ private fun cells(items: List<FileEntry>, byDate: Boolean): List<Cell> {
 @Composable
 fun MediaScreen(vm: MediaViewModel, api: Api, imageLoader: ImageLoader, userId: String, onFullscreen: (Boolean) -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     var newAlbum by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf<Album?>(null) }
@@ -146,6 +149,7 @@ fun MediaScreen(vm: MediaViewModel, api: Api, imageLoader: ImageLoader, userId: 
                 Text("${s.selection.size} dipilih", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium, color = Color.White)
                 BarIcon(Lu.Check, "Pilih semua", vm::selectAll, tint = Color.White)
                 BarIcon(Lu.FolderPlus, "Tambah ke album", { vm.loadPicker() }, tint = Color.White)
+                BarIcon(Lu.Download, if (s.selection.size > 1) "Unduh sebagai ZIP" else "Unduh", { scope.launch { app.superdrive.ui.files.downloadItems(context, api, vm.picked()) } }, tint = Color.White)
                 if (s.scope is MediaScope.InAlbum) BarIcon(Lu.X, "Keluarkan dari album", { vm.removeFromAlbum() }, tint = Color.White)
                 BarIcon(Lu.Trash, "Hapus", { confirmTrash = true }, tint = Color.White)
             } else PageHeader(

@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -101,6 +102,7 @@ private fun dateOf(iso: String?): String? {
 fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin: Boolean, onLogout: () -> Unit, onFullscreen: (Boolean) -> Unit = {}) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val c = MaterialTheme.sd
     var menu by remember { mutableStateOf(false) }
     var storageMenu by remember { mutableStateOf(false) }
@@ -165,7 +167,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
         },
         topBar = {
             AnimatedContent(selecting, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "header") { sel ->
-                if (sel) SelectionHeader(count = s.selection.size, onClose = vm::clearSelection, onAll = vm::selectAll,
+                if (sel) SelectionHeader(count = s.selection.size, onClose = vm::clearSelection, onAll = vm::selectAll, onDownload = { scope.launch { downloadItems(context, api, chosen) } },
                     onDuplicate = { vm.duplicate(chosen) }, onRename = { dialog = if (chosen.size == 1) Dialog.Rename(chosen.first()) else Dialog.Bulk(chosen) },
                     onShare = { dialog = Dialog.Share(chosen) }, onCopy = { dialog = Dialog.Pick("COPY", chosen) }, onMove = { dialog = Dialog.Pick("MOVE", chosen) }, onDelete = { dialog = Dialog.Delete(chosen) })
                 else PageHeader(
@@ -188,6 +190,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
                                 val here = s.folder
                                 if (s.stack.isNotEmpty() && here != null) {
                                     MenuRow("Detail", Lu.Info) { menu = false; dialog = Dialog.Details(here) }
+                                    MenuRow("Unduh sebagai ZIP", Lu.Download) { menu = false; scope.launch { downloadItems(context, api, listOf(here)) } }
                                     MenuRow("Ganti nama", Lu.Pencil) { menu = false; dialog = Dialog.Rename(here) }
                                     MenuRow(if (here.starred) "Lepas bintang" else "Beri bintang", Lu.Star) { menu = false; vm.star(here) }
                                     MenuRow("Bagikan", Lu.Share) { menu = false; dialog = Dialog.Share(listOf(here)) }
@@ -283,19 +286,20 @@ private fun MenuRow(text: String, icon: ImageVector, onClick: () -> Unit) =
 
 /** Header that replaces the page header while files are selected: the brand blue, a count, and the actions as icons. */
 @Composable
-private fun SelectionHeader(count: Int, onClose: () -> Unit, onAll: () -> Unit, onDuplicate: () -> Unit, onRename: () -> Unit, onShare: () -> Unit, onCopy: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionHeader(count: Int, onClose: () -> Unit, onAll: () -> Unit, onDownload: () -> Unit, onDuplicate: () -> Unit, onRename: () -> Unit, onShare: () -> Unit, onCopy: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
     var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(MaterialTheme.sd.primary).statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(Lu.X, "Batal memilih", onClose, tint = Color.White)
         Text("$count dipilih", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium, color = Color.White)
         BarIcon(Lu.Share, "Bagikan", onShare, tint = Color.White)
-        BarIcon(Lu.Copy, "Salin ke", onCopy, tint = Color.White)
+        BarIcon(Lu.Download, if (count > 1) "Unduh sebagai ZIP" else "Unduh", onDownload, tint = Color.White)
         BarIcon(Lu.Move, "Pindahkan ke", onMove, tint = Color.White)
         BarIcon(Lu.Trash, "Hapus", onDelete, tint = Color.White)
         Box {
             BarIcon(Lu.More, "Lainnya", { more = true }, tint = Color.White)
             DropdownMenu(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(14.dp)) {
                 MenuRow("Pilih semua", Lu.Check) { more = false; onAll() }
+                MenuRow("Salin ke…", Lu.Copy) { more = false; onCopy() }
                 MenuRow("Duplikat", Lu.CopyPlus) { more = false; onDuplicate() }
                 MenuRow(if (count > 1) "Ganti nama $count item…" else "Ganti nama", if (count > 1) Lu.ListOrdered else Lu.Pencil) { more = false; onRename() }
             }
@@ -309,6 +313,7 @@ private fun RowWithMenu(
     rowMenu: FileEntry?, setRowMenu: (FileEntry?) -> Unit, setDialog: (Dialog) -> Unit, setGallery: (Pair<List<FileEntry>, Int>) -> Unit, setViewing: (FileEntry) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.riseIn(index)) {
         FileRow(f, api, imageLoader, selecting = selecting, checked = f.id in s.selection, focused = f.id == s.focus,
             onClick = { if (selecting) vm.toggle(f) else if (f.isFolder) vm.open(f) else open(f, s.items) { g -> setGallery(g) } ?: run { setViewing(f) } },
@@ -322,7 +327,7 @@ private fun RowWithMenu(
             MenuRow("Salin ke…", Lu.Copy) { setRowMenu(null); setDialog(Dialog.Pick("COPY", listOf(f))) }
             MenuRow("Duplikat", Lu.CopyPlus) { setRowMenu(null); vm.duplicate(listOf(f)) }
             MenuRow("Pindahkan ke…", Lu.Move) { setRowMenu(null); setDialog(Dialog.Pick("MOVE", listOf(f))) }
-            if (!f.isFolder) MenuRow("Unduh", Lu.Download) { setRowMenu(null); enqueueDownload(context, api.download(f), f.name, f.mimeType) }
+            MenuRow(if (f.isFolder) "Unduh sebagai ZIP" else "Unduh", Lu.Download) { setRowMenu(null); scope.launch { downloadItems(context, api, listOf(f)) } }
             if (s.storage?.provider == "GOOGLE_DRIVE") {
                 app.superdrive.core.googleEditorLabel(f)?.let { lbl -> MenuRow("Buka di $lbl", Lu.Link) { setRowMenu(null); vm.openInGoogle(f) } }
                 MenuRow("Jadikan milik saya", Lu.User) { setRowMenu(null); setDialog(Dialog.Claim(f)) }
@@ -397,6 +402,7 @@ private fun CellWithMenu(
     rowMenu: FileEntry?, setRowMenu: (FileEntry?) -> Unit, setDialog: (Dialog) -> Unit, setGallery: (Pair<List<FileEntry>, Int>) -> Unit, setViewing: (FileEntry) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.riseIn(index)) {
         GridCell(f, api, imageLoader, peek = s.peeks[f.id], selecting = selecting, checked = f.id in s.selection, focused = f.id == s.focus,
             onClick = { if (selecting) vm.toggle(f) else if (f.isFolder) vm.open(f) else open(f, s.items) { g -> setGallery(g) } ?: run { setViewing(f) } },
@@ -410,7 +416,7 @@ private fun CellWithMenu(
             MenuRow("Salin ke…", Lu.Copy) { setRowMenu(null); setDialog(Dialog.Pick("COPY", listOf(f))) }
             MenuRow("Duplikat", Lu.CopyPlus) { setRowMenu(null); vm.duplicate(listOf(f)) }
             MenuRow("Pindahkan ke…", Lu.Move) { setRowMenu(null); setDialog(Dialog.Pick("MOVE", listOf(f))) }
-            if (!f.isFolder) MenuRow("Unduh", Lu.Download) { setRowMenu(null); enqueueDownload(context, api.download(f), f.name, f.mimeType) }
+            MenuRow(if (f.isFolder) "Unduh sebagai ZIP" else "Unduh", Lu.Download) { setRowMenu(null); scope.launch { downloadItems(context, api, listOf(f)) } }
             if (s.storage?.provider == "GOOGLE_DRIVE") {
                 app.superdrive.core.googleEditorLabel(f)?.let { lbl -> MenuRow("Buka di $lbl", Lu.Link) { setRowMenu(null); vm.openInGoogle(f) } }
                 MenuRow("Jadikan milik saya", Lu.User) { setRowMenu(null); setDialog(Dialog.Claim(f)) }

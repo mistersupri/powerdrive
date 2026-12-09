@@ -44,6 +44,26 @@ describe("zip downloads", () => {
   });
 });
 
+describe("zip by ticket (what the Android download manager uses: a plain GET)", () => {
+  it("hands out a ticket for several items and serves the same ZIP on GET, only to whoever asked", async () => {
+    const mk = async (name: string, body: string, parent = "root") => { const c = await t.call("ana", "POST", "/uploads", { storageId: sid, parentId: parent, name, size: body.length }); return (await put(c.data.id, 0, Buffer.from(body))).data.file; };
+    const folder = (await t.call("ana", "POST", "/files/folders", { storageId: sid, name: "Tiket" })).data;
+    const f1 = await mk("t1.txt", "SATU"); await mk("t2.txt", "DUA", folder.id);
+    const tk = await t.call("ana", "POST", "/files/zip-ticket", { storageId: sid, id: [f1.id, folder.id] });
+    assert.equal(tk.status, 200); assert.match(tk.data.path, /^\/api\/v1\/files\/zip\/[\w-]+$/);
+    const got = await t.call("ana", "GET", tk.data.path.replace("/api/v1", ""));
+    assert.equal(got.status, 200); assert.equal(got.res.headers["content-type"], "application/zip");
+    for (const n of ["t1.txt", "Tiket/t2.txt"]) assert.ok(got.res.rawPayload.includes(Buffer.from(n)), n);
+    assert.equal(got.res.rawPayload.subarray(0, 2).toString(), "PK");
+    // A single folder is zipped behind its ordinary download address.
+    const one = await t.call("ana", "GET", `/files/${sid}/${folder.id}/download`);
+    assert.equal(one.res.headers["content-type"], "application/zip"); assert.ok(one.res.rawPayload.includes(Buffer.from("Tiket/t2.txt")) || one.res.rawPayload.includes(Buffer.from("t2.txt")));
+    await t.register("bob");
+    assert.equal((await t.call("bob", "GET", tk.data.path.replace("/api/v1", ""))).status, 404, "somebody else cannot use the ticket");
+    assert.equal((await t.call("ana", "GET", "/files/zip/tidak-ada")).status, 404);
+  });
+});
+
 async function login() {
   const r = await t.app.inject({ method: "POST", url: "/api/v1/auth/login", payload: JSON.stringify({ email: "ana@example.com", password: "password123" }), headers: { "content-type": "application/json", "x-requested-with": "superdrive" } });
   return String(r.headers["set-cookie"]).split(";")[0]!;
