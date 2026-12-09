@@ -239,6 +239,15 @@ describe("tree, details and search location", () => {
     await t.call("ana", "POST", `/storages/${sid}/reindex`); await t.wait(async () => (await t.call("ana", "GET", `/storages/${sid}`)).data.index.status === "DONE");
     assert.equal((await t.call("ana", "GET", "/search?q=ketemu-saya")).data.total, 0);
   });
+  it("indexes a folder bigger than one write batch completely, and prunes what vanished from it", async () => {
+    const big = path.join(t.root, "s", "Besar"); fs.mkdirSync(big, { recursive: true });
+    for (let i = 0; i < 700; i++) fs.writeFileSync(path.join(big, `massa-${i}.txt`), "x");
+    await t.call("ana", "POST", `/storages/${sid}/reindex`); await t.wait(async () => (await t.call("ana", "GET", `/storages/${sid}`)).data.index.status === "DONE");
+    assert.equal((await t.call("ana", "GET", "/search?q=massa-&limit=1")).data.total, 700);
+    for (let i = 0; i < 300; i++) fs.rmSync(path.join(big, `massa-${i}.txt`));
+    await t.call("ana", "POST", `/storages/${sid}/reindex`); await t.wait(async () => (await t.call("ana", "GET", `/storages/${sid}`)).data.index.status === "DONE");
+    assert.equal((await t.call("ana", "GET", "/search?q=massa-&limit=1")).data.total, 400);
+  });
   it("only admins can trigger a re-index", async () => {
     assert.equal((await t.call("viv", "POST", `/storages/${sid}/reindex`)).status, 403);
   });

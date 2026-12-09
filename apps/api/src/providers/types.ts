@@ -50,7 +50,8 @@ export interface StorageProvider {
   readonly type: ProviderType;
   readonly capabilities: StorageCapabilities;
   account(): Promise<AccountInfo>;
-  list(parentId: string, opts?: { pageToken?: string | null; limit?: number }): Promise<ListResult>;
+  /** `background` marks a crawl: it must not crowd out what a person is waiting for (a provider may use a smaller share of its request slots). */
+  list(parentId: string, opts?: { pageToken?: string | null; limit?: number; background?: boolean }): Promise<ListResult>;
   stat(id: string): Promise<RemoteFile>;
   /** Ancestors from the root (exclusive) down to `id` (inclusive). */
   path(id: string): Promise<{ id: string; name: string }[]>;

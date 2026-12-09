@@ -325,7 +325,16 @@ export function openDb(file = config.dbFile) {
   if (instance) instance.close();
   instance = new Database(file);
   migrate(instance);
+  analyzeDb();
   return instance;
+}
+
+/**
+ * Refreshes the statistics SQLite plans queries with. Without them it can pick a scan of the whole file index for a lookup by folder
+ * (15 ms instead of 0.02 ms at 160 000 files), which freezes everything when a folder grid asks for 200 previews. A few ms on a big index.
+ */
+export function analyzeDb() {
+  try { instance?.raw.exec("PRAGMA analysis_limit = 2000; ANALYZE; PRAGMA analysis_limit = 0;"); } catch { /* a busy database just keeps its old statistics */ }
 }
 export const db = new Proxy({} as Database, {
   get(_t, prop) {

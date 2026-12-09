@@ -1,5 +1,5 @@
 import { sweepRetention } from "./modules/retention.ts";
-import { db, now } from "./db.ts";
+import { analyzeDb, db, now } from "./db.ts";
 import { testConnection } from "./modules/storages.ts";
 import { pruneThumbnailCache } from "./modules/thumbnails.ts";
 import { sweepStaleUploads } from "./modules/uploads.ts";
@@ -24,6 +24,7 @@ export function startScheduler(log: { info: (o: any, m?: string) => void; warn: 
   setTimeout(() => sweepRetention(), 60_000).unref();
   every(6 * 3600_000, "reindex", () => scheduleStale(6));
   setTimeout(() => scheduleStale(12), 15_000).unref();
+  every(12 * 3600_000, "analyze", () => analyzeDb());
   every(24 * 3600_000, "prune-thumbnails", () => pruneThumbnailCache(60));
   // Refresh status + quota so the dashboard stays honest without anyone clicking "test".
   every(30 * 60_000, "refresh-storages", async () => {

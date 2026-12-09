@@ -1,7 +1,9 @@
 import { db, now } from "../db.ts";
 import { TRASH } from "../providers/pathutil.ts";
 import { ROOT, type RemoteFile } from "../providers/types.ts";
-import { indexItems } from "./files.ts";
+import { analyzeDb } from "../db.ts";
+import { userIsBusy } from "../lib/busy.ts";
+import { indexItems, pruneMissing } from "./files.ts";
 import { providerFor } from "./storages.ts";
 
 /**
@@ -14,6 +16,15 @@ let busy = false;
 let log: { warn: (o: unknown, m?: string) => void } = { warn: () => {} };
 export const setIndexerLog = (l: typeof log) => { log = l; };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const tick = () => new Promise<void>((r) => setImmediate(r));
+const CHUNK = 250;
+
+/** Writes a folder's listing to the index in small transactions, yielding in between, so a big folder never holds up the app for long. */
+async function indexFolder(storageId: string, folder: string, items: RemoteFile[]) {
+  const since = now();
+  for (let i = 0; i < items.length; i += CHUNK) { indexItems(storageId, folder, items.slice(i, i + CHUNK), { complete: false }); if (items.length > CHUNK) await tick(); }
+  pruneMissing(storageId, folder, since);
+}
 
 export function scheduleIndex(storageId: string) {
   if (running.has(storageId) || queue.includes(storageId)) return;
@@ -37,18 +48,21 @@ async function crawl(storageId: string) {
     const folder = stack.pop()!;
     try {
       const all: RemoteFile[] = []; let token: string | null = null;
-      do { const page = await p.list(folder, { pageToken: token, limit: 1000 }); all.push(...page.items); token = page.nextPageToken; } while (token);
+      do { const page = await p.list(folder, { pageToken: token, limit: remote ? 500 : 1000, background: true }); all.push(...page.items); token = page.nextPageToken; } while (token);
       const items = folder === ROOT ? all.filter((i) => i.name !== TRASH) : all;
-      indexItems(storageId, folder, items, { complete: true });
-      for (const f of items) if (f.isFolder) stack.push(f.id);
+      await indexFolder(storageId, folder, items);
+      // A provider's made-up folders (Google's "Drive bersama" and "Dibagikan kepada saya") are not crawled: they can hold every shared drive and everything
+      // anyone ever shared with the account. What is in them gets indexed when somebody opens it.
+      for (const f of items) if (f.isFolder && !f.virtual) stack.push(f.id);
       folders++; files += items.filter((i) => !i.isFolder).length;
       if (folders % 5 === 0) db.run("UPDATE index_state SET folders_scanned=?, files_indexed=? WHERE storage_id=?", folders, files, storageId);
     } catch (e) { errors++; lastErr = (e as Error).message; log.warn({ storageId, folder, err: lastErr }, "index: folder skipped"); }
-    // Stay polite to cloud APIs and keep the event loop free for people.
-    await sleep(remote ? 60 : 0);
+    // Stay polite to cloud APIs and keep the app free for people: much slower while someone is using it.
+    await (remote ? sleep(userIsBusy() ? 1500 : 150) : userIsBusy() ? sleep(50) : tick());
   }
   // Anything not seen in a complete crawl no longer exists (e.g. children of a deleted folder).
   if (!errors) db.run("DELETE FROM files WHERE storage_id = ? AND indexed_at < ?", storageId, started);
+  analyzeDb(); // a freshly filled index needs fresh statistics, or lookups by folder scan all of it
   db.run("UPDATE index_state SET status=?, finished_at=?, folders_scanned=?, files_indexed=?, error=? WHERE storage_id=?", errors ? "PARTIAL" : "DONE", now(), folders, files, errors ? `${errors} folder dilewati: ${lastErr}`.slice(0, 300) : null, storageId);
 }
 
@@ -62,8 +76,11 @@ export function indexInfo(storageId: string) {
 /** Index storages that were never crawled or whose crawl is older than `maxAgeH`. Called at boot and periodically. */
 export function scheduleStale(maxAgeH = 12) {
   const cutoff = new Date(Date.now() - maxAgeH * 3600_000).toISOString();
-  for (const s of db.all<{ id: string; finished_at: string | null; status: string | null }>(
-    `SELECT s.id, i.finished_at, i.status FROM storages s LEFT JOIN index_state i ON i.storage_id = s.id WHERE s.status = 'CONNECTED'`)) {
-    if (!s.finished_at || s.finished_at < cutoff || s.status === "RUNNING") scheduleIndex(s.id);
+  // A cloud drive costs API quota and time to crawl, and a full crawl of a big one can last an hour: look again once a day, not every few hours.
+  const remoteCutoff = new Date(Date.now() - Math.max(maxAgeH, 24) * 3600_000).toISOString();
+  for (const s of db.all<{ id: string; provider: string; finished_at: string | null; status: string | null }>(
+    `SELECT s.id, s.provider, i.finished_at, i.status FROM storages s LEFT JOIN index_state i ON i.storage_id = s.id WHERE s.status = 'CONNECTED'`)) {
+    const limit = s.provider === "LOCAL" ? cutoff : remoteCutoff;
+    if (!s.finished_at || s.finished_at < limit || s.status === "RUNNING") scheduleIndex(s.id);
   }
 }

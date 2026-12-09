@@ -24,7 +24,12 @@ const EXPORTS: Record<string, { mime: string; ext: string }> = {
 export class GoogleDriveProvider implements StorageProvider {
   readonly type = "GOOGLE_DRIVE" as const;
   readonly capabilities = baseCaps({ resumableUpload: true, multipartUpload: true, nativeCopy: true, nativeMove: true, nativeThumbnails: true, checksums: true, versioning: true, sharedLinks: true });
+  // Two lanes to Google: what a person is waiting for, and background work (the crawl, thumbnails). A crawl or a page of photos can no longer fill every slot.
   private sem = new Semaphore(8);
+  private bg = new Semaphore(3);
+  // Remembered from folder listings, so opening a folder, its breadcrumbs and its thumbnails need fewer round trips to Google.
+  private metaCache = new Map<string, { f: RemoteFile; at: number }>();
+  private thumbLinks = new Map<string, { url: string; at: number }>();
   private pathCache = new Map<string, { id: string; name: string; parent: string | null; drive: boolean }>();
   private extras: { at: number; drives: boolean; shared: boolean } | null = null;
 
@@ -37,9 +42,10 @@ export class GoogleDriveProvider implements StorageProvider {
   /** These two folders only exist to browse; nothing can be created in, renamed, moved or deleted from them. */
   private real(id: string) { if (this.virtual(id)) throw new ProviderError("Folder ini hanya untuk menjelajah. Pilih folder di dalam shared drive atau di Drive Saya.", "unsupported"); }
   private async api<T>(p: string, o: Parameters<typeof json>[1] = {}): Promise<T> {
-    try { return await json<T>(`${API}${p}`, { ...o, sem: this.sem, headers: await this.headers(o.headers as any) }); }
+    const sem = o.sem ?? this.sem;
+    try { return await json<T>(`${API}${p}`, { ...o, sem, headers: await this.headers(o.headers as any) }); }
     catch (e) {
-      if (e instanceof ProviderError && e.kind === "auth" && e.status === 401) { await this.tokens.invalidate(); return json<T>(`${API}${p}`, { ...o, sem: this.sem, headers: await this.headers(o.headers as any) }); }
+      if (e instanceof ProviderError && e.kind === "auth" && e.status === 401) { await this.tokens.invalidate(); return json<T>(`${API}${p}`, { ...o, sem, headers: await this.headers(o.headers as any) }); }
       throw e;
     }
   }
@@ -47,6 +53,7 @@ export class GoogleDriveProvider implements StorageProvider {
   private toRemote(f: any, parentHint?: string): RemoteFile {
     const isFolder = f.mimeType === FOLDER;
     const exp = EXPORTS[f.mimeType];
+    if (f.thumbnailLink) { if (this.thumbLinks.size > 5000) this.thumbLinks.clear(); this.thumbLinks.set(f.id, { url: f.thumbnailLink, at: Date.now() }); }
     return {
       id: f.id, parentId: f.parents?.[0] ?? (f.driveId && f.driveId === f.id ? DRIVES : parentHint ?? null),
       name: exp && !f.name.toLowerCase().endsWith(exp.ext) ? f.name + exp.ext : f.name,
@@ -72,6 +79,18 @@ export class GoogleDriveProvider implements StorageProvider {
     return (this.extras = { at: Date.now(), drives, shared });
   }
 
+  /** Keeps what a listing already told us: each item's details (for stat) and where each folder sits (for breadcrumbs). */
+  private remember(raw: any[], items: RemoteFile[]) {
+    if (this.metaCache.size > 4000) this.metaCache.clear();
+    if (this.pathCache.size > 8000) this.pathCache.clear();
+    const at = Date.now();
+    raw.forEach((f, i) => {
+      this.metaCache.set(f.id, { f: items[i]!, at });
+      if (f.mimeType === FOLDER) this.pathCache.set(f.id, { id: f.id, name: f.name, parent: f.parents?.[0] ?? null, drive: !!f.driveId && f.driveId === f.id });
+    });
+  }
+  private forget(id: string) { this.metaCache.delete(id); }
+
   private async listDrives(opts: { pageToken?: string | null; limit?: number }): Promise<ListResult> {
     const p = new URLSearchParams({ pageSize: String(Math.min(opts.limit ?? 100, 100)), fields: "nextPageToken,drives(id,name,createdTime)" });
     if (opts.pageToken) p.set("pageToken", opts.pageToken);
@@ -91,7 +110,7 @@ export class GoogleDriveProvider implements StorageProvider {
     return { items: (r.files ?? []).map((f: any) => ({ ...this.toRemote(f), parentId: SHARED })), nextPageToken: r.nextPageToken ?? null };
   }
 
-  async list(parentId: string, opts: { pageToken?: string | null; limit?: number } = {}): Promise<ListResult> {
+  async list(parentId: string, opts: { pageToken?: string | null; limit?: number; background?: boolean } = {}): Promise<ListResult> {
     if (parentId === DRIVES) return this.listDrives(opts);
     if (parentId === SHARED) return this.listShared(opts);
     const pid = this.id(parentId);
@@ -100,8 +119,9 @@ export class GoogleDriveProvider implements StorageProvider {
       orderBy: "folder,name_natural", supportsAllDrives: "true", includeItemsFromAllDrives: "true",
     });
     if (opts.pageToken) p.set("pageToken", opts.pageToken);
-    const r = await this.api<any>(`/files?${p}`);
+    const r = await this.api<any>(`/files?${p}`, opts.background ? { sem: this.bg } : {});
     const items: RemoteFile[] = (r.files ?? []).map((f: any) => this.toRemote(f, pid === "root" ? undefined : pid));
+    this.remember(r.files ?? [], items);
     if (pid === "root" && !opts.pageToken) {
       const x = await this.extra();
       items.unshift(...[x.drives ? DRIVES : "", x.shared ? SHARED : ""].filter(Boolean).map((id) => this.virtualFolder(id)));
@@ -118,6 +138,8 @@ export class GoogleDriveProvider implements StorageProvider {
 
   async stat(id: string): Promise<RemoteFile> {
     if (this.virtual(id)) return this.virtualFolder(id);
+    const hit = this.metaCache.get(this.id(id));
+    if (hit && Date.now() - hit.at < 45_000) return hit.f;
     return this.toRemote(await this.api<any>(`/files/${encodeURIComponent(this.id(id))}?fields=${FIELDS}&supportsAllDrives=true`));
   }
 
@@ -215,7 +237,7 @@ export class GoogleDriveProvider implements StorageProvider {
     }));
   }
   async move(id: string, destParentId: string, newName?: string) {
-    this.real(id); this.real(destParentId);
+    this.real(id); this.real(destParentId); this.forget(id); this.pathCache.delete(id);
     const cur = await this.api<any>(`/files/${encodeURIComponent(this.id(id))}?fields=parents&supportsAllDrives=true`);
     const p = new URLSearchParams({ addParents: this.id(destParentId), removeParents: (cur.parents ?? []).join(","), fields: FIELDS, supportsAllDrives: "true" });
     return this.toRemote(await this.api<any>(`/files/${encodeURIComponent(this.id(id))}?${p}`, {
@@ -223,21 +245,27 @@ export class GoogleDriveProvider implements StorageProvider {
     }));
   }
   async rename(id: string, name: string) {
-    this.real(id);
+    this.real(id); this.forget(id); this.pathCache.delete(id);
     return this.toRemote(await this.api<any>(`/files/${encodeURIComponent(this.id(id))}?fields=${FIELDS}&supportsAllDrives=true`, {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }),
     }));
   }
   /** Moves to the Drive trash — recoverable for 30 days. */
   async delete(id: string) {
-    this.real(id);
+    this.real(id); this.forget(id); this.pathCache.delete(id);
     await this.api(`/files/${encodeURIComponent(this.id(id))}?supportsAllDrives=true`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ trashed: true }) });
   }
 
   async thumbnail(file: RemoteFile, size: number): Promise<ThumbResult | null> {
-    const f = await this.api<any>(`/files/${encodeURIComponent(file.id)}?fields=thumbnailLink&supportsAllDrives=true`);
-    if (!f.thumbnailLink) return null;
-    const url = new URL(f.thumbnailLink.replace(/=s\d+$/, `=s${size}`));
+    // The link came with the folder listing: asking Google for it again, per photo, was one extra request each, in the same line as folder opens.
+    const known = this.thumbLinks.get(file.id);
+    let link: string | undefined = known && Date.now() - known.at < 20 * 60_000 ? known.url : undefined;
+    if (!link) {
+      const f = await this.api<any>(`/files/${encodeURIComponent(file.id)}?fields=thumbnailLink&supportsAllDrives=true`, { sem: this.bg });
+      link = f.thumbnailLink;
+    }
+    if (!link) return null;
+    const url = new URL(link.replace(/=s\d+$/, `=s${size}`));
     // thumbnailLink points at Google's image CDN; never send our token anywhere else.
     if (!/\.googleusercontent\.com$|\.google\.com$/.test(url.hostname)) return null;
     const res = await request(url.toString(), { retries: 1, timeoutMs: 20_000 });

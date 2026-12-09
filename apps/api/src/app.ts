@@ -1,3 +1,4 @@
+import { markInteractive } from "./lib/busy.ts";
 import { getSettings } from "./modules/settings.ts";
 import { hasMfa, mfaRequiredFor } from "./modules/mfa.ts";
 import fs from "node:fs";
@@ -82,6 +83,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   });
 
   app.addHook("onRequest", async (req, reply) => {
+    if (req.url.startsWith("/api/")) markInteractive();
     reply.header("x-content-type-options", "nosniff");
     reply.header("referrer-policy", "same-origin");
     if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;

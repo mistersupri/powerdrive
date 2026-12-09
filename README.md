@@ -62,7 +62,7 @@ Folder bertanda titik bila anggota lain mengubah isinya sejak terakhir Anda buka
 
 ## Pencarian global
 
-Setiap penyimpanan yang terhubung (termasuk Google Drive, OneDrive, SMB, SFTP…) dirayapi di latar belakang ke indeks metadata lokal, sehingga pencarian menjangkau folder yang belum pernah dibuka. Perayapan berjalan saat penyimpanan dihubungkan, saat server menyala, tiap 6 jam, dan bisa dipicu admin lewat **Penyimpanan → Indeks ulang pencarian**. Untuk penyimpanan cloud, perayapan diberi jeda agar tidak menghabiskan kuota API. Di Google Drive, perayapan juga menjangkau shared drive dan file yang dibagikan kepada akun. Hasil menampilkan penyimpanan dan folder tempat file berada.
+Setiap penyimpanan yang terhubung (termasuk Google Drive, OneDrive, SMB, SFTP…) dirayapi di latar belakang ke indeks metadata lokal, sehingga pencarian menjangkau folder yang belum pernah dibuka. Perayapan berjalan saat penyimpanan dihubungkan, saat server menyala, tiap 6 jam (cloud: 24 jam), dan bisa dipicu admin lewat **Penyimpanan → Indeks ulang pencarian**. Untuk penyimpanan cloud, perayapan diberi jeda agar tidak menghabiskan kuota API. Perayapan melambat sendiri saat ada yang memakai aplikasi, memakai jalur permintaan terpisah ke Google (tidak mengganggu pembukaan folder), dan penyimpanan cloud dirayapi ulang tiap 24 jam. Folder **Drive bersama** dan **Dibagikan kepada saya** di Google Drive tidak dirayapi otomatis (bisa sangat besar); isinya masuk indeks setelah dibuka. Hasil menampilkan penyimpanan dan folder tempat file berada.
 
 ## Berbagi lewat tautan
 

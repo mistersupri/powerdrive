@@ -34,6 +34,47 @@ describe("Google Drive adapter", () => {
     assert.match(calls[0]!.url, /%27root%27\+in\+parents|'root'|root/);
     assert.equal(calls[0]!.headers.authorization, "Bearer tok");
   });
+  describe("keeping the app responsive", () => {
+    const folderJson = { id: "f1", name: "Docs", mimeType: "application/vnd.google-apps.folder", parents: ["rootX"] };
+    const photo = { id: "p1", name: "a.jpg", mimeType: "image/jpeg", size: "5", thumbnailLink: "https://lh3.googleusercontent.com/x=s220", parents: ["f1"] };
+    it("reuses what a listing said: details, breadcrumbs and the thumbnail link need no extra request to Google", async () => {
+      const p = new GoogleDriveProvider(tokens);
+      script((c) => /\/files\/rootX/.test(c.url) ? json({ id: "rootX", name: "Drive Saya" }) : /googleusercontent/.test(c.url) ? new Response(Buffer.from("img"), { headers: { "content-type": "image/jpeg" } }) : /q=/.test(c.url) ? json({ files: [folderJson, photo] }) : json({ error: "unexpected " + c.url }, { status: 500 }));
+      await p.list("root");
+      const before = calls.length;
+      assert.equal((await p.stat("f1")).name, "Docs", "stat answered from the listing");
+      assert.deepEqual((await p.path("f1")).map((c) => c.name), ["Drive Saya", "Docs"]);
+      const listed = (await p.list("f1")).items; // second listing (photo's parent is f1)
+      assert.ok(listed.length >= 0);
+      const t = await p.thumbnail((await p.stat("p1")), 256);
+      assert.ok(t, "a thumbnail came back");
+      const asked = calls.slice(before).map((c) => c.url);
+      assert.ok(!asked.some((u) => /\/files\/p1\?fields=thumbnailLink/.test(u)), "the thumbnail link was not asked for again");
+      assert.ok(!asked.some((u) => /\/files\/f1\?/.test(u)), "the folder itself was not fetched again for stat or breadcrumbs");
+    });
+    it("forgets a cached item once it is renamed", async () => {
+      const p = new GoogleDriveProvider(tokens);
+      script((c) => c.method === "PATCH" || /\/files\/f1\?/.test(c.url) ? json({ id: "f1", name: "Baru", mimeType: "application/vnd.google-apps.folder" }) : json({ files: [folderJson] }));
+      await p.list("root"); await p.rename("f1", "Baru");
+      const n = calls.length; assert.equal((await p.stat("f1")).name, "Baru");
+      assert.equal(calls.length, n + 1, "stat asks Google again after a rename");
+    });
+    it("keeps a person's request moving while the background lane is full, and the other way round", async () => {
+      const p = new GoogleDriveProvider(tokens); const held: (() => void)[] = [];
+      script((c) => /background-hold/.test(c.url) || /parents/.test(decodeURIComponent(c.url)) && /bg/.test(decodeURIComponent(c.url)) ? new Promise<Response>((res) => held.push(() => res(json({ files: [] })))) : json({ files: [], id: "x", name: "x" }));
+      // Fill the background lane (3 slots) with crawl listings that do not finish...
+      const crawl = [1, 2, 3].map((i) => p.list(`bg${i}`, { background: true }));
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(held.length, 3, "three crawl requests are in flight and waiting");
+      // ...and a person's listing still goes straight through.
+      const quick = await Promise.race([p.list("root").then(() => "done"), new Promise((r) => setTimeout(() => r("blocked"), 500))]);
+      assert.equal(quick, "done");
+      // A fourth crawl request has to wait for a slot, not take one meant for people.
+      let fourth = false; const f = p.list("bg4", { background: true }).then(() => { fourth = true; });
+      await new Promise((r) => setTimeout(r, 20)); assert.equal(fourth, false);
+      held.splice(0).forEach((h) => h()); await Promise.all(crawl); await new Promise((r) => setTimeout(r, 20)); held.splice(0).forEach((h) => h()); await f;
+    });
+  });
   describe("shared drives and files shared with the account", () => {
     const drive = (u: string) => new URL(u).searchParams;
     const handler = (c: Call) => {

@@ -20,6 +20,11 @@ export function toEntry(storageId: string, f: RemoteFile, starred = false): File
 }
 
 /** Write-through update of the metadata index. `complete` removes children that vanished from the provider. */
+/** Drops what an earlier scan of this folder knew and the scan starting at `since` did not see again. Pinned to the folder index: a scan of the whole storage per folder is what it costs otherwise. */
+export function pruneMissing(storageId: string, parentId: string, since: string) {
+  db.run("DELETE FROM files INDEXED BY idx_files_parent WHERE storage_id = ? AND parent_id = ? AND indexed_at < ?", storageId, parentId, since);
+}
+
 export function indexItems(storageId: string, parentId: string, items: RemoteFile[], opts: { complete?: boolean; replaceChildren?: boolean; source?: "upload" | "transfer" | "scan" | "edit"; byAutomation?: boolean } = {}) {
   const t = now(); const created: string[] = [];
   db.tx(() => {
@@ -38,7 +43,7 @@ export function indexItems(storageId: string, parentId: string, items: RemoteFil
     }
     if (opts.complete) {
       // Anything indexed under this folder before this scan and not seen again no longer exists.
-      db.run("DELETE FROM files WHERE storage_id = ? AND parent_id = ? AND indexed_at < ?", storageId, parentId, t);
+      pruneMissing(storageId, parentId, t);
     }
   });
   // New files are what automations react to. Renames, trash and restores are not new files.
@@ -264,7 +269,7 @@ export async function folderPreviews(ctx: AuthCtx, storageId: string, p: Storage
   const hide = notPrivateSql(ctx); const out: Record<string, FolderPreview> = {}; let budget = 20;
   const read = (raw: string): FolderPreview => ({
     count: db.get<{ n: number }>(`SELECT COUNT(*) n FROM files f WHERE f.storage_id = ? AND f.parent_id = ? AND ${hide.sql}`, storageId, raw, ...hide.args)!.n,
-    files: db.all<any>(`SELECT f.* FROM files f WHERE f.storage_id = ? AND f.parent_id = ? AND f.is_folder = 0 AND ${hide.sql} ORDER BY f.has_thumbnail DESC, f.modified_at DESC LIMIT 3`, storageId, raw, ...hide.args).map(entryOfRow),
+    files: db.all<any>(`SELECT f.* FROM files f INDEXED BY idx_files_parent WHERE f.storage_id = ? AND f.parent_id = ? AND f.is_folder = 0 AND ${hide.sql} ORDER BY f.has_thumbnail DESC, f.modified_at DESC LIMIT 3`, storageId, raw, ...hide.args).map(entryOfRow),
   });
   for (const raw of ids.slice(0, 200)) {
     let r = read(raw);

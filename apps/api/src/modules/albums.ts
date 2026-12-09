@@ -154,7 +154,10 @@ export function mediaFolders(ctx: AuthCtx, mediaSql: string, storageIds: string[
   return rows.map((r) => {
     const folder = r.parent_id && r.parent_id !== "root" ? db.get<any>("SELECT name FROM files WHERE storage_id = ? AND file_id = ?", r.storage_id, r.parent_id) : null;
     const storage = db.get<any>("SELECT name, is_default FROM storages WHERE id = ?", r.storage_id);
-    const c = db.get<any>(`SELECT f.* FROM files f WHERE f.storage_id = ? AND f.parent_id IS ? AND f.is_folder = 0 AND (${mediaSql}) AND ${hide.sql} ORDER BY COALESCE(f.modified_at, '') DESC LIMIT 1`, r.storage_id, r.parent_id, ...hide.args);
+    // Forced onto the (storage, parent) index: without statistics SQLite picked the primary key by storage alone, a scan of the whole library per folder (seconds).
+    const c = r.parent_id === null
+      ? db.get<any>(`SELECT f.* FROM files f INDEXED BY idx_files_parent WHERE f.storage_id = ? AND f.parent_id IS NULL AND f.is_folder = 0 AND (${mediaSql}) AND ${hide.sql} ORDER BY COALESCE(f.modified_at, '') DESC LIMIT 1`, r.storage_id, ...hide.args)
+      : db.get<any>(`SELECT f.* FROM files f INDEXED BY idx_files_parent WHERE f.storage_id = ? AND f.parent_id = ? AND f.is_folder = 0 AND (${mediaSql}) AND ${hide.sql} ORDER BY COALESCE(f.modified_at, '') DESC LIMIT 1`, r.storage_id, r.parent_id, ...hide.args);
     return { storageId: r.storage_id, folderId: r.parent_id ? encodeId(r.parent_id) : "root", name: folder?.name ?? (storage?.is_default ? "Semua file" : storage?.name ?? "Folder"), storageName: storage?.is_default ? "Semua file" : storage?.name ?? "", count: r.n as number, cover: c ? entryOfRow(c) : null };
   });
 }
