@@ -1,6 +1,6 @@
 import { db, now } from "../db.ts";
 import { TRASH } from "../providers/pathutil.ts";
-import { ROOT, type RemoteFile } from "../providers/types.ts";
+import { ROOT, type ListResult, type RemoteFile } from "../providers/types.ts";
 import { analyzeDb } from "../db.ts";
 import { userIsBusy } from "../lib/busy.ts";
 import { indexItems, pruneMissing } from "./files.ts";
@@ -15,7 +15,13 @@ const running = new Set<string>();
 let busy = false;
 let log: { warn: (o: unknown, m?: string) => void } = { warn: () => {} };
 export const setIndexerLog = (l: typeof log) => { log = l; };
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Unref'd so a crawl that is still waiting never keeps the process alive on its own.
+const sleep = (ms: number) => new Promise((r) => { setTimeout(r, ms).unref(); });
+/** Bumped by stopIndexer(): a crawl started under an older number stops at its next step. */
+let generation = 0;
+/** Called when the app closes: crawls stop at their next folder instead of carrying on against connections that are being shut. */
+export function stopIndexer() { generation++; queue.length = 0; }
+const withTimeout = <T>(p: Promise<T>, ms: number, what: string) => new Promise<T>((res, rej) => { const t = setTimeout(() => rej(new Error(`${what}: tidak ada jawaban dalam ${ms / 1000} detik`)), ms); t.unref(); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
 const tick = () => new Promise<void>((r) => setImmediate(r));
 const CHUNK = 250;
 
@@ -44,11 +50,13 @@ async function crawl(storageId: string) {
   const p = providerFor(row); const started = now(); const remote = row.provider !== "LOCAL";
   db.run("UPDATE index_state SET status='RUNNING', started_at=?, finished_at=NULL, folders_scanned=0, files_indexed=0, error=NULL WHERE storage_id=?", started, storageId);
   const stack: string[] = [ROOT]; let folders = 0, files = 0, errors = 0; let lastErr = "";
+  const mine = generation;
   while (stack.length) {
+    if (generation !== mine) return; // the app is closing; the unfinished crawl is picked up again at the next start
     const folder = stack.pop()!;
     try {
       const all: RemoteFile[] = []; let token: string | null = null;
-      do { const page = await p.list(folder, { pageToken: token, limit: remote ? 500 : 1000, background: true }); all.push(...page.items); token = page.nextPageToken; } while (token);
+      do { const page: ListResult = await withTimeout(p.list(folder, { pageToken: token, limit: remote ? 500 : 1000, background: true }), 120_000, "daftar folder"); all.push(...page.items); token = page.nextPageToken; } while (token);
       const items = folder === ROOT ? all.filter((i) => i.name !== TRASH) : all;
       await indexFolder(storageId, folder, items);
       // A provider's made-up folders (Google's "Drive bersama" and "Dibagikan kepada saya") are not crawled: they can hold every shared drive and everything
@@ -58,7 +66,7 @@ async function crawl(storageId: string) {
       if (folders % 5 === 0) db.run("UPDATE index_state SET folders_scanned=?, files_indexed=? WHERE storage_id=?", folders, files, storageId);
     } catch (e) { errors++; lastErr = (e as Error).message; log.warn({ storageId, folder, err: lastErr }, "index: folder skipped"); }
     // Stay polite to cloud APIs and keep the app free for people: much slower while someone is using it.
-    await (remote ? sleep(userIsBusy() ? 1500 : 150) : userIsBusy() ? sleep(50) : tick());
+    await (remote ? sleep(userIsBusy() ? 600 : 150) : userIsBusy() ? sleep(50) : tick());
   }
   // Anything not seen in a complete crawl no longer exists (e.g. children of a deleted folder).
   if (!errors) db.run("DELETE FROM files WHERE storage_id = ? AND indexed_at < ?", storageId, started);
