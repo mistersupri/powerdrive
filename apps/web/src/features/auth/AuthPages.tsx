@@ -45,6 +45,8 @@ const GOOGLE_ERRORS: Record<string, string> = {
   google_disabled: "Masuk dengan Google belum diaktifkan.", google_state: "Sesi masuk Google sudah berakhir. Coba lagi.", google_failed: "Tidak dapat menyelesaikan masuk dengan Google. Coba lagi.",
   email_unverified: "Email akun Google ini belum terverifikasi.", domain_not_allowed: "Domain email ini tidak diizinkan untuk masuk.",
   registration_closed: "Pendaftaran akun baru ditutup. Minta undangan dari administrator.", account_disabled: "Akun ini dinonaktifkan oleh administrator.",
+  no_workspace: "Akun ini belum tergabung di workspace mana pun. Minta administrator mengundang email ini lagi.",
+  load: "Akun Anda tidak dapat dimuat sekarang. Coba lagi sebentar, atau hubungi administrator.",
 };
 const GoogleMark = () => <svg viewBox="0 0 48 48" className="size-5" aria-hidden><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.1 5.3-4.6 7l7.2 5.6c4.3-3.9 7.1-9.7 7.1-17z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.2-5.6c-2 1.4-4.9 2.3-8.7 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>;
 /** "Masuk dengan Google" plus a divider; renders nothing when the server has no Google credentials. */
@@ -73,7 +75,7 @@ export function LoginPage() {
   const [googleError, setGoogleError] = useState("");
   useEffect(() => {
     const e = sp.get("error"); const c = sp.get("challenge");
-    if (e && GOOGLE_ERRORS[e]) setGoogleError(GOOGLE_ERRORS[e]!);
+    if (e) setGoogleError(GOOGLE_ERRORS[e] ?? `Tidak dapat masuk dengan Google (${e.slice(0, 40)}).`);
     if (c) setChallenge(c);
     if (e || c) window.history.replaceState(null, "", window.location.pathname);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -110,6 +110,34 @@ describe("sign in with Google", () => {
     settings.updateSettings({ registration: { mode: "open" } });
   });
 
+  it("never leaves an existing account without a workspace: invitation, own workspace, or a clear message", async () => {
+    const hasWs = (email: string) => db.get<{ n: number }>("SELECT COUNT(*) n FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ?", email)!.n;
+    const ws = db.get<{ id: string }>("SELECT id FROM workspaces LIMIT 1")!.id;
+    // Removed from its only workspace, registration by invitation: a message instead of a silent return to the sign-in page.
+    await t.register("dan"); await t.register("eve");
+    const dan = db.get<{ id: string }>("SELECT id FROM users WHERE email = 'dan@example.com'")!.id;
+    db.run("DELETE FROM memberships WHERE user_id = ?", dan); assert.equal(hasWs("dan@example.com"), 0);
+    settings.updateSettings({ registration: { mode: "invite" } });
+    const closed = await signIn({ sub: "g-dan", email: "dan@example.com", email_verified: true });
+    assert.match(location(closed), /error=no_workspace/); assert.equal(sessionOf(closed), undefined, "no session for an account the app could not open");
+    // A pending invitation puts the existing account back in a workspace, and is used up.
+    db.run("INSERT INTO invitations(id,workspace_id,email,role,token_hash,expires_at) VALUES (?,?,?,?,?,?)", crypto.randomUUID(), ws, "dan@example.com", "MEMBER", crypto.randomUUID(), new Date(Date.now() + 86_400_000).toISOString());
+    const back = await signIn({ sub: "g-dan", email: "dan@example.com", email_verified: true });
+    assert.equal(location(back), "/"); assert.equal(hasWs("dan@example.com"), 1);
+    assert.equal(db.get<{ n: number }>("SELECT COUNT(*) n FROM invitations WHERE lower(email) = 'dan@example.com' AND accepted_at IS NULL")!.n, 0);
+    assert.equal((await t.call("", "GET", "/auth/me", undefined, { cookie: sessionOf(back)! })).data.workspaces[0].id, ws);
+    // Somebody who already has a workspace joins a second one by invitation.
+    const other = db.get<{ workspace_id: string }>("SELECT m.workspace_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'eve@example.com'")!.workspace_id;
+    assert.notEqual(other, ws);
+    db.run("INSERT INTO invitations(id,workspace_id,email,role,token_hash,expires_at) VALUES (?,?,?,?,?,?)", crypto.randomUUID(), ws, "eve@example.com", "ADMIN", crypto.randomUUID(), new Date(Date.now() + 86_400_000).toISOString());
+    const eve = await signIn({ sub: "g-eve", email: "eve@example.com", email_verified: true }); assert.equal(location(eve), "/");
+    const list = (await t.call("", "GET", "/auth/me", undefined, { cookie: sessionOf(eve)! })).data.workspaces as { id: string; role: string }[];
+    assert.ok(list.some((w) => w.id === ws && w.role === "ADMIN") && list.some((w) => w.id === other), "both workspaces, with the invited role");
+    // With registration open, an account with no workspace gets its own, like a new sign-up.
+    db.run("DELETE FROM memberships WHERE user_id = ?", dan); settings.updateSettings({ registration: { mode: "open" } });
+    assert.equal(location(await signIn({ sub: "g-dan", email: "dan@example.com", email_verified: true })), "/"); assert.equal(hasWs("dan@example.com"), 1);
+  });
+
   it("does not sign in a disabled account, and still asks for the second factor", async () => {
     await t.register("cy"); const cy = (await t.call("cy", "GET", "/auth/me")).data.user.id;
     db.run("INSERT INTO user_mfa(user_id, secret_enc, confirmed_at) VALUES (?, 'x', ?)", cy, new Date().toISOString());

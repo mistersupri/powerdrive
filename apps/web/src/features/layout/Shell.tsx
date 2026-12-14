@@ -232,7 +232,11 @@ export function AppShell() {
   useEffect(() => setDrawer(false), [loc.pathname]);
 
   if (me.isLoading) return <div className="grid h-dvh place-items-center"><div className="flex items-center gap-3 text-muted"><Logo /></div></div>;
-  if (me.isError) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  if (me.isError) {
+    // An expired session simply goes back to sign-in. Anything else (an account in no workspace, a server problem) says so, instead of looking like nothing happened.
+    const st = (me.error as { status?: number } | null)?.status;
+    return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}${st && st !== 401 ? `&error=${st === 403 ? "no_workspace" : "load"}` : ""}`} replace />;
+  }
   return (
     <ShellCtx.Provider value={{ openMenu: () => setDrawer(true) }}>
       <div className="flex h-dvh">

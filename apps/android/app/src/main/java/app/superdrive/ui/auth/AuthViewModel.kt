@@ -66,6 +66,8 @@ class AuthViewModel(private val api: Api, private val onWorkspace: (String) -> U
             challenge != null -> _state.value = AuthState.Mfa(challenge)
             else -> _state.value = AuthState.SignedOut(when (error) {
                 "google_disabled" -> "Masuk dengan Google belum diaktifkan."; "email_unverified" -> "Email akun Google ini belum terverifikasi."; "domain_not_allowed" -> "Domain email ini tidak diizinkan untuk masuk."
+                "registration_closed" -> "Pendaftaran akun baru ditutup. Minta undangan dari administrator."; "account_disabled" -> "Akun ini dinonaktifkan oleh administrator."
+                "no_workspace" -> "Akun ini belum tergabung di workspace mana pun. Minta administrator mengundang email ini lagi."; "google_state" -> "Sesi masuk Google sudah berakhir. Coba lagi."
                 else -> "Tidak dapat menyelesaikan masuk dengan Google. Coba lagi." })
         }
     }

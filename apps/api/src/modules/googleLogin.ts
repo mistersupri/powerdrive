@@ -16,9 +16,9 @@ import { getSettings } from "./settings.ts";
  * A sign-in is matched to an account by Google's stable user id first, then by verified email (and linked), and only then — if the
  * registration policy allows it — a new account is made. Error codes below are what the sign-in page turns into messages.
  */
-export type GoogleErrorCode = "google_disabled" | "google_state" | "google_failed" | "email_unverified" | "domain_not_allowed" | "registration_closed" | "account_disabled";
+export type GoogleErrorCode = "google_disabled" | "google_state" | "google_failed" | "email_unverified" | "domain_not_allowed" | "registration_closed" | "account_disabled" | "no_workspace";
 const fail = (code: GoogleErrorCode, message: string) => new AppError(400, code.toUpperCase(), message);
-const KNOWN = new Set<string>(["google_disabled", "google_state", "google_failed", "email_unverified", "domain_not_allowed", "registration_closed", "account_disabled"]);
+const KNOWN = new Set<string>(["google_disabled", "google_state", "google_failed", "email_unverified", "domain_not_allowed", "registration_closed", "account_disabled", "no_workspace"]);
 export const errorCodeOf = (e: unknown): GoogleErrorCode => { const c = e instanceof AppError ? e.code.toLowerCase() : ""; return (KNOWN.has(c) ? c : "google_failed") as GoogleErrorCode; };
 
 const cfg = () => ({ ...config.oauth.google, ...config.oauth.googleLogin });
@@ -73,6 +73,26 @@ export async function completeGoogle(code: string, state: string, cookieState: s
   return { sub: claims.sub, email: claims.email.toLowerCase(), name: (claims.name ?? claims.email.split("@")[0]!).slice(0, 100), app: p.app, cc: p.cc, invitation: p.invitation };
 }
 
+/**
+ * An account that already exists still has to end up somewhere to be usable. A pending invitation for its (Google-verified) email is accepted, which is also how a
+ * person who is already in one workspace joins another. An account that belongs to no workspace at all (for instance after being removed from the only one) gets a
+ * workspace of its own when registration is open, and otherwise a clear message: without one the app cannot load and used to send the person back to the sign-in page, silently.
+ */
+function joinWorkspace(user: any, email: string, ip: string) {
+  const inv = db.get<any>("SELECT * FROM invitations WHERE lower(email) = ? AND accepted_at IS NULL AND expires_at > ? ORDER BY expires_at DESC LIMIT 1", email, now());
+  if (inv) {
+    db.tx(() => {
+      if (!db.get("SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?", inv.workspace_id, user.id)) db.run("INSERT INTO memberships(id,workspace_id,user_id,role) VALUES (?,?,?,?)", newId(), inv.workspace_id, user.id, inv.role);
+      db.run("UPDATE invitations SET accepted_at = ? WHERE id = ?", now(), inv.id);
+    });
+    audit({ workspaceId: inv.workspace_id, userId: user.id, action: "member.join", resourceType: "user", resourceId: user.id, metadata: { via: "google", role: inv.role }, ip });
+    return;
+  }
+  if (db.get("SELECT 1 FROM memberships WHERE user_id = ?", user.id)) return;
+  if (getSettings().registration.mode === "open") { createWorkspace(`Workspace ${user.name}`, user.id); return; }
+  throw fail("no_workspace", "Akun ini belum tergabung di workspace mana pun. Minta administrator mengundang email ini lagi.");
+}
+
 /** The account for a verified Google identity: existing (by Google id, then by email, which links it) or newly created if registration allows. */
 export async function userForGoogle(g: { sub: string; email: string; name: string }, ip: string) {
   const byId = db.get<any>("SELECT u.* FROM user_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'google' AND i.subject = ?", g.sub);
@@ -81,6 +101,7 @@ export async function userForGoogle(g: { sub: string; email: string; name: strin
   if (existing) {
     if (existing.status !== "ACTIVE") throw fail("account_disabled", "Akun ini dinonaktifkan oleh administrator.");
     if (!byId) db.run("INSERT OR IGNORE INTO user_identities(provider,subject,user_id,email) VALUES ('google',?,?,?)", g.sub, existing.id, g.email);
+    joinWorkspace(existing, g.email, ip);
     return existing;
   }
   const first = !db.get("SELECT 1 FROM users LIMIT 1");
