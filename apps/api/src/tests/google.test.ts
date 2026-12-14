@@ -169,3 +169,22 @@ describe("sign in with Google", () => {
     settings.updateSettings({ security: { googleLogin: true } });
   });
 });
+
+describe("a browser that remembers another person's workspace", () => {
+  it("does not lock out the next person who signs in on it", async () => {
+    // "ana" (first account) has a workspace; the browser still sends it after "fay" signs in on the same browser.
+    await t.register("fay");
+    const anaWs = db.get<{ workspace_id: string }>("SELECT m.workspace_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'ana@example.com' LIMIT 1")!.workspace_id;
+    const fayWs = db.get<{ workspace_id: string }>("SELECT m.workspace_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'fay@example.com' LIMIT 1")!.workspace_id;
+    assert.notEqual(anaWs, fayWs);
+    const stale = { "x-workspace-id": anaWs };
+    const meRes = await t.call("fay", "GET", "/auth/me", undefined, stale);
+    assert.equal(meRes.status, 200, "who-am-I still answers");
+    assert.equal(meRes.data.activeWorkspaceId, fayWs, "with the person's own workspace");
+    assert.deepEqual(meRes.data.workspaces.map((w: any) => w.id), [fayWs]);
+    // Everything else still refuses a workspace the person does not belong to.
+    assert.equal((await t.call("fay", "GET", "/storages", undefined, stale)).status, 403);
+    // A workspace the person does belong to is honoured as before.
+    assert.equal((await t.call("fay", "GET", "/auth/me", undefined, { "x-workspace-id": fayWs })).data.activeWorkspaceId, fayWs);
+  });
+});

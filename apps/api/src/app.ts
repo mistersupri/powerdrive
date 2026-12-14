@@ -27,7 +27,11 @@ export function dropSession(token: string) { sessionCache.delete(token); }
 export function clearSessionCache() { sessionCache.clear(); }
 
 /** Resolve the caller and the workspace they are acting in. Throws 401/403 — never returns a half-authenticated context. */
-export function requireAuth(req: FastifyRequest): AuthCtx {
+/**
+ * `fallbackWorkspace`: for asking "who am I and which workspaces do I have" (/auth/me). The browser remembers the workspace last used and sends it on every request,
+ * including right after somebody else signs in on the same browser; that must not lock the new person out, so the answer falls back to their own first workspace.
+ */
+export function requireAuth(req: FastifyRequest, opts: { fallbackWorkspace?: boolean } = {}): AuthCtx {
   if (req.auth) return req.auth;
   const token = req.cookies[COOKIE];
   if (!token) throw unauthorized();
@@ -42,9 +46,9 @@ export function requireAuth(req: FastifyRequest): AuthCtx {
   const params = (req.params ?? {}) as Record<string, string>;
   let wsId = (req.headers["x-workspace-id"] as string | undefined) ?? (req.query as any)?.ws;
   if (!wsId && params.storageId) wsId = db.get<{ workspace_id: string }>("SELECT workspace_id FROM storages WHERE id = ?", params.storageId)?.workspace_id;
-  const m = wsId
-    ? db.get<{ workspace_id: string; role: any }>("SELECT workspace_id, role FROM memberships WHERE user_id = ? AND workspace_id = ?", user.id, wsId)
-    : db.get<{ workspace_id: string; role: any }>("SELECT workspace_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1", user.id);
+  const first = () => db.get<{ workspace_id: string; role: any }>("SELECT workspace_id, role FROM memberships WHERE user_id = ? ORDER BY created_at LIMIT 1", user.id);
+  let m = wsId ? db.get<{ workspace_id: string; role: any }>("SELECT workspace_id, role FROM memberships WHERE user_id = ? AND workspace_id = ?", user.id, wsId) : first();
+  if (!m && wsId && opts.fallbackWorkspace) m = first();
   if (!m) throw forbidden("Anda bukan anggota workspace ini.");
   req.sessionToken = token;
   req.auth = { userId: user.id, userName: user.name, isSuperAdmin: user.isSuperAdmin, workspaceId: m.workspace_id, role: m.role, ip: req.ip };

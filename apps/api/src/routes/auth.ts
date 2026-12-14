@@ -98,7 +98,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.get("/me", async (req) => {
-    const ctx = requireAuth(req);
+    const ctx = requireAuth(req, { fallbackWorkspace: true });
     const workspaces = db.all<any>(
       "SELECT w.id, w.name, w.slug, m.role FROM memberships m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ? ORDER BY m.created_at", ctx.userId);
     const u = db.get<any>("SELECT id, email, name, is_super_admin FROM users WHERE id = ?", ctx.userId)!;
