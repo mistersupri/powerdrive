@@ -16,7 +16,6 @@ interface Ticket { path: string; name: string; parts: { path: string; name: stri
 type Mode = "zip" | "parts" | "files";
 const MB = 1024 * 1024;
 const PART_SIZES = [500 * MB, 1024 * MB, 2048 * MB, 4096 * MB];
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Lives in the app shell. Opens when something asks to download a folder or several items, shows how much that is, and lets the person pick the format. */
 export function DownloadHost() {
@@ -54,18 +53,21 @@ function DownloadDialog({ req, onClose }: { req: DownloadRequest | null; onClose
     if (!req || !plan) return; setBusy(true);
     try {
       const stamp = stampNow();
+      const hint = "Jika browser bertanya, izinkan situs ini mengunduh beberapa berkas.";
       if (mode === "files") {
-        const list = plan.fileList ?? [];
-        toast.success(`Mengunduh ${list.length} file satu per satu`, { description: "Jika browser bertanya, izinkan situs ini mengunduh beberapa berkas." });
+        const list = plan.fileList ?? []; const tid = toast.loading(`Mengunduh ${list.length} file satu per satu`, { description: hint });
         onClose();
-        for (const f of list) { startDownload(`/api/v1/files/${req.storageId}/${f.id}/download`, f.name, { quiet: true }); await sleep(700); }
+        // Each one starts only after the server began sending the one before: a new download request would cancel an earlier one that has not been answered yet.
+        for (let i = 0; i < list.length; i++) { toast.loading(`Memulai file ${i + 1} dari ${list.length}…`, { id: tid, description: hint }); await startDownload(`/api/v1/files/${req.storageId}/${list[i]!.id}/download`, list[i]!.name, { quiet: true }); }
+        toast.success(`${list.length} file diunduh`, { id: tid, description: "Lihat kemajuannya di daftar unduhan browser.", duration: 6000 });
         return;
       }
       const t = await api<Ticket>("/files/zip-ticket", { body: { storageId: req.storageId, id: req.ids, planId: plan.planId, label: req.label, stamp, ...(mode === "parts" ? { partBytes: partSize } : {}) } });
       onClose();
       if (t.parts.length === 1) { startDownload(t.path, `${t.name}${t.parts[0]!.bytes ? ` (${formatBytes(t.parts[0]!.bytes)})` : ""}`); return; }
-      toast.success(`Mengunduh ${t.parts.length} bagian ZIP`, { description: "Jika browser bertanya, izinkan situs ini mengunduh beberapa berkas." });
-      for (const part of t.parts) { startDownload(part.path, part.name, { quiet: true }); await sleep(900); }
+      const tid = toast.loading(`Mengunduh ${t.parts.length} bagian ZIP`, { description: hint });
+      for (let i = 0; i < t.parts.length; i++) { toast.loading(`Memulai bagian ${i + 1} dari ${t.parts.length}…`, { id: tid, description: hint }); await startDownload(t.parts[i]!.path, t.parts[i]!.name, { quiet: true }); }
+      toast.success(`${t.parts.length} bagian ZIP diunduh`, { id: tid, description: "Lihat kemajuannya di daftar unduhan browser.", duration: 6000 });
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
 
