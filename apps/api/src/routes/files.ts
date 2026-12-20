@@ -14,7 +14,8 @@ import { db } from "../db.ts";
 import { ok, requireAuth } from "../app.ts";
 import { audit } from "../lib/audit.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
-import { sendFile, sendFolderZip, sendThumbnail, sendZip } from "../modules/delivery.ts";
+import { metaOf, sendFile, sendFolderZip, sendLocalFile, sendThumbnail, sendZip } from "../modules/delivery.ts";
+import { compatKey, compatPath, compatState, startCompat } from "../modules/videoCompat.ts";
 import { createFolder, createFolderTree, deleteFile, folderPreviews, listFolder, previewRenames, renameMany, setFolderColor, renameFile, searchIndex, setStar, toEntry } from "../modules/files.ts";
 import { requireStorage } from "../modules/permissions.ts";
 import { getThumbnail, pickSize } from "../modules/thumbnails.ts";
@@ -290,6 +291,25 @@ export async function fileRoutes(app: FastifyInstance) {
   app.get("/files/zip/:ticket", async (req, reply) => {
     const ctx = requireAuth(req); const t = readTicket((req.params as any).ticket, ctx.userId); if (!t?.storageId) throw notFound("Tautan unduhan sudah kedaluwarsa. Coba unduh lagi.");
     return zipOf(req, reply, t.storageId, t.ids, t.data as { entries: ZipEntry[]; name: string } | undefined);
+  });
+  // A video the browser cannot play (an iPhone's HEVC .MOV in Chrome on Linux: sound but a black picture): make a compatible copy once, then serve that.
+  const videoOf = async (req: any, storageId: string, fileId: string) => {
+    const { p } = open(req, "DOWNLOAD", storageId); const f = await metaOf(storageId, p, decodeId(fileId));
+    if (f.isFolder || !(/^video\//.test(f.mimeType ?? "") || /\.(mov|mp4|m4v|mkv|avi|wmv|flv|webm|3gp|mts|m2ts)$/i.test(f.name))) throw badRequest("Ini bukan file video.");
+    return { p, f };
+  };
+  app.get("/files/:storageId/:fileId/compat-video", async (req) => {
+    const { storageId, fileId } = req.params as any; const { f } = await videoOf(req, storageId, fileId);
+    return ok(req, (await compatState(storageId, f)) ?? { status: "none", progress: 0 });
+  });
+  app.post("/files/:storageId/:fileId/compat-video", async (req) => {
+    const { storageId, fileId } = req.params as any; const { p, f } = await videoOf(req, storageId, fileId);
+    return ok(req, await startCompat(storageId, p, f));
+  });
+  app.get("/files/:storageId/:fileId/compat.mp4", async (req, reply) => {
+    const { storageId, fileId } = req.params as any; const { f } = await videoOf(req, storageId, fileId);
+    if ((await compatState(storageId, f))?.status !== "ready") throw notFound("Versi video yang kompatibel belum siap.");
+    return sendLocalFile(req, reply, compatPath(compatKey(storageId, f)), "video/mp4", `${f.name.replace(/\.[^.]+$/, "")}.mp4`);
   });
   app.get("/files/:storageId/:fileId/download", deliver(false));
   app.get("/files/:storageId/:fileId/preview", deliver(true));

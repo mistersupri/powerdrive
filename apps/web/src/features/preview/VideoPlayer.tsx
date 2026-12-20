@@ -1,6 +1,7 @@
 import type { FileEntry } from "@superdrive/shared";
 import { Check, ChevronDown, Loader2, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useFileUrls } from "@/features/files/urls";
 
@@ -30,6 +31,23 @@ export function VideoPlayer({ f }: { f: FileEntry }) {
   const [flash, setFlash] = useState<{ side: "l" | "r"; text: string; n: number } | null>(null);
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined); const pipOk = typeof document !== "undefined" && !!document.pictureInPictureEnabled;
   const step = seekStep(duration);
+
+  // Some videos play sound but show no picture in this browser (an iPhone's HEVC .MOV in Chrome on Linux). Then a compatible copy is made on the server and played instead.
+  const [compat, setCompat] = useState<null | { status: "working" | "ready" | "failed"; progress: number; error?: string }>(null);
+  const compatAsked = useRef(false); const resumeAt = useRef(0); const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { compatAsked.current = false; resumeAt.current = 0; setCompat(null); }, [f.id]);
+  const needCompat = useCallback(async () => {
+    if (!urls.compat || compatAsked.current) return; compatAsked.current = true;
+    resumeAt.current = vid.current?.currentTime ?? 0; vid.current?.pause();
+    setCompat({ status: "working", progress: 0 });
+    try {
+      let st = await api<{ status: string; progress: number; error?: string }>(urls.compat.api(f), { method: "POST", body: {} });
+      while (alive.current && st.status === "working") { setCompat({ status: "working", progress: st.progress }); await new Promise((r) => setTimeout(r, 1500)); st = await api(urls.compat.api(f)); }
+      if (alive.current) setCompat(st.status === "ready" ? { status: "ready", progress: 1 } : { status: "failed", progress: 0, error: st.error });
+    } catch (e) { if (alive.current) setCompat({ status: "failed", progress: 0, error: (e as Error).message }); }
+  }, [f, urls]); // eslint-disable-line react-hooks/exhaustive-deps
+  const playingCompat = compat?.status === "ready" && !!urls.compat;
 
   const wake = useCallback(() => { setShow(true); clearTimeout(hide.current); hide.current = setTimeout(() => setShow(false), 2800); }, []);
   useEffect(() => { wake(); return () => clearTimeout(hide.current); }, [wake]);
@@ -115,11 +133,26 @@ export function VideoPlayer({ f }: { f: FileEntry }) {
 
   return (
     <div ref={box} className={cn("relative size-full overflow-hidden bg-black select-none", !uiShown && playing && "cursor-none")} onMouseMove={wake}>
-      <video ref={vid} key={f.id} src={urls.preview(f)} autoPlay preload="metadata" playsInline className="absolute inset-0 size-full bg-black object-contain"
+      <video ref={vid} key={`${f.id}${playingCompat ? ":compat" : ""}`} src={playingCompat ? urls.compat!.src(f) : urls.preview(f)} autoPlay preload="metadata" playsInline className="absolute inset-0 size-full bg-black object-contain"
         onPlay={() => { setPlaying(true); setEnded(false); }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setEnded(true); }}
-        onLoadedMetadata={(e) => { setDuration(e.currentTarget.duration); const v = e.currentTarget; v.volume = vol; v.muted = muted; v.playbackRate = rate; }} onDurationChange={(e) => setDuration(e.currentTarget.duration)}
-        onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onCanPlay={() => setWaiting(false)} onSeeked={() => setWaiting(false)} onError={() => setWaiting(false)}
+        onLoadedMetadata={(e) => { setDuration(e.currentTarget.duration); const v = e.currentTarget; v.volume = vol; v.muted = muted; v.playbackRate = rate; if (playingCompat && resumeAt.current > 0) v.currentTime = resumeAt.current; else if (v.videoWidth === 0 && v.duration > 0) void needCompat(); }} onDurationChange={(e) => setDuration(e.currentTarget.duration)}
+        onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onCanPlay={() => setWaiting(false)} onSeeked={() => setWaiting(false)} onError={(e) => { setWaiting(false); const c = e.currentTarget.error?.code; if (c === 3 || c === 4) void needCompat(); }}
         onProgress={(e) => { const b = e.currentTarget.buffered; const out: [number, number][] = []; for (let i = 0; i < b.length; i++) out.push([b.start(i), b.end(i)]); setBuffered(out); }} />
+
+      {compat?.status === "working" && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-black px-6 text-center text-white" role="status" aria-live="polite">
+          <div className="max-w-sm">
+            <Loader2 className="mx-auto size-9 animate-spin text-white/80" aria-hidden />
+            <p className="mt-3 text-[15px] font-semibold">Menyiapkan versi yang bisa diputar</p>
+            <p className="mt-1 text-[13px] text-white/70">Browser ini tidak bisa menampilkan gambar video ini (biasanya video HEVC dari iPhone). Server membuat salinan yang kompatibel, sekali saja.</p>
+            <div className="mx-auto mt-4 h-1.5 w-56 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-white transition-[width] duration-500" style={{ width: `${Math.max(3, Math.round(compat.progress * 100))}%` }} /></div>
+            <p className="tnum mt-1.5 text-[12px] text-white/70">{Math.round(compat.progress * 100)}%</p>
+          </div>
+        </div>)}
+      {compat?.status === "failed" && (
+        <div className="absolute inset-x-0 top-0 z-10 bg-black/80 px-4 py-2.5 text-center text-[13px] text-white" role="alert">
+          Browser ini tidak bisa menampilkan gambar video ini{compat.error ? `. ${compat.error}` : "."} Suaranya tetap bisa diputar; unduh file untuk melihat gambarnya.
+        </div>)}
 
       {/* gesture layer: everything above the control bar */}
       <div className="absolute inset-x-0 top-0 bottom-28 touch-manipulation" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={endHold} onContextMenu={(e) => e.preventDefault()} aria-hidden />

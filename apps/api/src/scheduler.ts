@@ -2,6 +2,7 @@ import { sweepRetention } from "./modules/retention.ts";
 import { analyzeDb, db, now } from "./db.ts";
 import { testConnection } from "./modules/storages.ts";
 import { pruneThumbnailCache } from "./modules/thumbnails.ts";
+import { pruneVideoCache } from "./modules/videoCompat.ts";
 import { sweepStaleUploads } from "./modules/uploads.ts";
 import { sweepTrash } from "./modules/trash.ts";
 import { scheduleStale } from "./modules/indexer.ts";
@@ -26,6 +27,7 @@ export function startScheduler(log: { info: (o: any, m?: string) => void; warn: 
   setTimeout(() => scheduleStale(12), 15_000).unref();
   every(12 * 3600_000, "analyze", () => analyzeDb());
   every(24 * 3600_000, "prune-thumbnails", () => pruneThumbnailCache(60));
+  every(24 * 3600_000, "prune-video-cache", () => pruneVideoCache(14));
   // Refresh status + quota so the dashboard stays honest without anyone clicking "test".
   every(30 * 60_000, "refresh-storages", async () => {
     for (const s of db.all<{ id: string }>("SELECT id FROM storages WHERE status IN ('CONNECTED','ERROR')")) await testConnection(s.id).catch(() => {});

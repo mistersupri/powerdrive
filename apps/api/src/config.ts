@@ -51,6 +51,11 @@ export const config = {
     maxSourceBytes: num(env.THUMBNAIL_MAX_SOURCE_BYTES, 64 * 1024 * 1024),
     sizes: [128, 256, 512, 1024, 2048] as number[],
   },
+  video: {
+    // Browsers cannot play some videos (iPhone HEVC in Chrome on Linux, for instance). A compatible H.264 copy is made on demand, up to this source size.
+    compatMaxSourceBytes: num(env.VIDEO_COMPAT_MAX_SOURCE_BYTES, 4 * 1024 * 1024 * 1024),
+    compatMaxHeight: num(env.VIDEO_COMPAT_MAX_HEIGHT, 1080),
+  },
   oauth: {
     google: { clientId: env.GOOGLE_CLIENT_ID ?? "", clientSecret: env.GOOGLE_CLIENT_SECRET ?? "", redirectUri: env.GOOGLE_REDIRECT_URI ?? `${(env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "")}/api/v1/storages/google-drive/callback` },
     /** "Sign in with Google": the same OAuth client as Drive, with one more redirect URI registered in Google Cloud. The URLs are overridable for tests. */

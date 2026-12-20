@@ -4,6 +4,7 @@ import { ROOT, type RemoteFile, type StorageProvider } from "../providers/types.
 import { mapProviderError } from "./storages.ts";
 import { planZip, zipLength, zipStream, type ZipEntry } from "./zipstream.ts";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import { db } from "../db.ts";
 import { getThumbnail, pickSize } from "./thumbnails.ts";
 
@@ -52,6 +53,26 @@ export async function sendFile(req: FastifyRequest, reply: FastifyReply, p: Stor
     req.raw.on("close", () => { if (!r.stream.destroyed) r.stream.destroy(); });
     return reply.send(r.stream);
   } catch (e) { mapProviderError(e, storageId); }
+}
+
+/** A file from this server's own disk (the converted copy of a video), with range requests so the player can seek. */
+export async function sendLocalFile(req: FastifyRequest, reply: FastifyReply, filePath: string, mime: string, name: string) {
+  const st = await fsp.stat(filePath).catch(() => null);
+  if (!st) return reply.status(404).send();
+  const range = parseRange(req.headers.range, st.size);
+  if (range === "invalid") return reply.status(416).header("content-range", `bytes */${st.size}`).send();
+  const etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`;
+  if (req.headers["if-none-match"] === etag && !range) return reply.status(304).send();
+  void fsp.utimes(filePath, new Date(), st.mtime).catch(() => {}); // "played recently", so the cache clean-up keeps it
+  reply.header("accept-ranges", "bytes").header("content-type", mime).header("etag", etag).header("cache-control", "private, max-age=0, must-revalidate")
+    .header("content-disposition", contentDisposition("inline", name));
+  if (range) {
+    const end = range.end ?? st.size - 1;
+    reply.status(206).header("content-range", `bytes ${range.start}-${end}/${st.size}`).header("content-length", end - range.start + 1);
+    return reply.send(fs.createReadStream(filePath, { start: range.start, end, highWaterMark: 256 * 1024 }));
+  }
+  reply.header("content-length", st.size);
+  return reply.send(fs.createReadStream(filePath, { highWaterMark: 256 * 1024 }));
 }
 
 /** Streams a folder as a ZIP built on the fly. Entries are appended one at a time so memory stays flat. */
