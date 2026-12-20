@@ -119,6 +119,7 @@ fun MediaScreen(vm: MediaViewModel, api: Api, imageLoader: ImageLoader, userId: 
     val s by vm.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var downloading by remember { mutableStateOf<List<FileEntry>?>(null) }
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     var newAlbum by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf<Album?>(null) }
@@ -149,7 +150,12 @@ fun MediaScreen(vm: MediaViewModel, api: Api, imageLoader: ImageLoader, userId: 
                 Text("${s.selection.size} dipilih", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium, color = Color.White)
                 BarIcon(Lu.Check, "Pilih semua", vm::selectAll, tint = Color.White)
                 BarIcon(Lu.FolderPlus, "Tambah ke album", { vm.loadPicker() }, tint = Color.White)
-                BarIcon(Lu.Download, if (s.selection.size > 1) "Unduh sebagai ZIP" else "Unduh", { scope.launch { app.superdrive.ui.files.downloadItems(context, api, vm.picked()) } }, tint = Color.White)
+                BarIcon(Lu.Download, "Unduh", {
+                    val picked = vm.picked()
+                    // From one storage the person can choose the format; from several, one ZIP per storage.
+                    if (app.superdrive.ui.files.needsDownloadChoice(picked) && picked.map { it.storageId }.distinct().size == 1) downloading = picked
+                    else scope.launch { app.superdrive.ui.files.downloadItems(context, api, picked, "Media") }
+                }, tint = Color.White)
                 if (s.scope is MediaScope.InAlbum) BarIcon(Lu.X, "Keluarkan dari album", { vm.removeFromAlbum() }, tint = Color.White)
                 BarIcon(Lu.Trash, "Hapus", { confirmTrash = true }, tint = Color.White)
             } else PageHeader(
@@ -185,6 +191,7 @@ fun MediaScreen(vm: MediaViewModel, api: Api, imageLoader: ImageLoader, userId: 
         }
     }
 
+    downloading?.let { items -> app.superdrive.ui.files.DownloadDialog(items, "Media", api, onStart = { plan, choice -> scope.launch { app.superdrive.ui.files.startDownload(context, api, items, "Media", plan, choice) } }) { downloading = null } }
     if (filterSheet) MediaFilterSheet(s.filter, onChange = vm::setFilter, onDismiss = { filterSheet = false })
     open?.let { o -> MediaViewer(o.items, o.index, api, imageLoader, onClose = { open = null }) }
     if (unlocking) UnlockDialog(userId = userId, error = s.unlockError, hasPassword = s.privateStatus.hasPassword, onDismiss = { unlocking = false; vm.clearUnlockError() }, onUnlock = { vm.unlock(it) })

@@ -1,9 +1,8 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { ZipArchive } from "archiver";
 import path from "node:path";
-import { PassThrough } from "node:stream";
 import { ROOT, type RemoteFile, type StorageProvider } from "../providers/types.ts";
 import { mapProviderError } from "./storages.ts";
+import { planZip, zipLength, zipStream, type ZipEntry } from "./zipstream.ts";
 import fs from "node:fs";
 import { db } from "../db.ts";
 import { getThumbnail, pickSize } from "./thumbnails.ts";
@@ -56,63 +55,30 @@ export async function sendFile(req: FastifyRequest, reply: FastifyReply, p: Stor
 }
 
 /** Streams a folder as a ZIP built on the fly. Entries are appended one at a time so memory stays flat. */
-export async function sendFolderZip(req: FastifyRequest, reply: FastifyReply, p: StorageProvider, storageId: string, folder: RemoteFile) {
-  return sendZip(req, reply, p, [folder], `${folder.name}.zip`);
+export async function sendFolderZip(req: FastifyRequest, reply: FastifyReply, p: StorageProvider, storageId: string, folder: RemoteFile, zipName = `${folder.name}.zip`) {
+  return sendZip(req, reply, p, [folder], zipName);
 }
 
-/** Streams any selection (files and folders) as one ZIP built on the fly. */
-export async function sendZip(req: FastifyRequest, reply: FastifyReply, p: StorageProvider, roots: RemoteFile[], zipName: string) {
-  const zip = new ZipArchive({ zlib: { level: 1 }, forceZip64: true });
-  const out = new PassThrough({ highWaterMark: 1024 * 1024 });
-  zip.pipe(out);
-  let aborted = false;
-  req.raw.on("close", () => { aborted = true; zip.abort(); out.destroy(); });
-  zip.on("error", () => out.destroy());
-
-  const walk = async (id: string, prefix: string) => {
-    let token: string | null = null;
-    do {
-      const page = await p.list(id, { pageToken: token, limit: 500 });
-      token = page.nextPageToken;
-      if (!page.items.length && !token && prefix) zip.append("", { name: prefix + "/" });
-      for (const f of page.items) {
-        if (aborted) return;
-        const name = path.posix.join(prefix, f.name);
-        if (f.isFolder) await walk(f.id, name);
-        else {
-          const r = await p.read(f.id);
-          await new Promise<void>((res, rej) => {
-            zip.once("entry", () => res());
-            r.stream.on("error", rej);
-            zip.append(r.stream, { name });
-          });
-        }
-      }
-    } while (token);
-  };
-  const used = new Set<string>();
-  const unique = (n: string) => { let c = n, i = 2; while (used.has(c)) { const d = n.lastIndexOf("."); c = d > 0 ? `${n.slice(0, d)} (${i})${n.slice(d)}` : `${n} (${i})`; i++; } used.add(c); return c; };
-  const addFile = async (f: RemoteFile, name: string) => {
-    const r = await p.read(f.id);
-    await new Promise<void>((res, rej) => { zip.once("entry", () => res()); r.stream.on("error", rej); zip.append(r.stream, { name }); });
-  };
-  void (async () => {
-    try {
-      for (const r of roots) {
-        if (aborted) break;
-        const name = unique(r.name);
-        if (r.isFolder) await walk(r.id === ROOT ? ROOT : r.id, name); else await addFile(r, name);
-      }
-      if (!aborted) await zip.finalize();
-    }
-    catch (e) { req.log.warn({ err: e }, "zip aborted"); zip.abort(); out.destroy(e as Error); }
-  })();
+/**
+ * Streams any selection (files and folders) as one ZIP built on the fly, without compression (see zipstream.ts). When every size is known the exact length is
+ * announced, so the browser shows the total and the time left. `entries` is for a download that was planned beforehand (the choice dialog, split parts).
+ */
+export async function sendZip(req: FastifyRequest, reply: FastifyReply, p: StorageProvider, roots: RemoteFile[], zipName: string, o: { entries?: ZipEntry[] } = {}) {
+  const ac = new AbortController(); let stream: ReturnType<typeof zipStream> | null = null;
+  // The receiver is gone when the response connection closes before the response finished.
+  reply.raw.once("close", () => { if (!reply.raw.writableFinished) { ac.abort(); stream?.destroy(); } });
+  const entries = o.entries ?? (await planZip(p, roots, { signal: ac.signal })).entries;
+  if (ac.signal.aborted) return reply;
+  stream = zipStream(p, entries);
+  stream.on("error", (e) => req.log.warn({ err: e }, "zip aborted"));
+  const length = zipLength(entries);
   reply.header("content-type", "application/zip");
   reply.header("content-disposition", contentDisposition("attachment", zipName));
   reply.header("cache-control", "no-store");
-  return reply.send(out);
+  reply.header("x-accel-buffering", "no");
+  if (length !== null) reply.header("content-length", length);
+  return reply.send(stream);
 }
-
 
 /** Metadata for a file: index first (no provider round-trip), provider as fallback. */
 export async function metaOf(storageId: string, p: StorageProvider, rawId: string): Promise<RemoteFile> {

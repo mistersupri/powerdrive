@@ -1,4 +1,6 @@
 import { issueTicket, readTicket } from "../modules/tickets.ts";
+import { planZip, splitEntries, zipFileName, zipLength, type ZipEntry, type ZipPlan } from "../modules/zipstream.ts";
+import { randomToken } from "../lib/crypto.ts";
 import { listMedia, listMediaFolders, listMediaHighlights, mediaTimeline } from "../modules/files.ts";
 import { albumFor } from "../modules/albums.ts";
 import { markSeen } from "../modules/activity.ts";
@@ -223,30 +225,71 @@ export async function fileRoutes(app: FastifyInstance) {
     if (!inline && (!req.headers.range || req.headers.range.startsWith("bytes=0-")))
       audit({ workspaceId: ctx.workspaceId, userId: ctx.userId, action: "file.download", resourceType: "file", resourceId: f.id, metadata: { storageId, name: f.name, size: f.size }, ip: ctx.ip });
     if (!f.isFolder && (!req.headers.range || req.headers.range.startsWith("bytes=0-"))) logActivity(ctx, storageId, f.id, inline ? "view" : "download", {});
-    if (f.isFolder) return sendFolderZip(req, reply, p, storageId, f);
+    if (f.isFolder) return sendFolderZip(req, reply, p, storageId, f, zipFileName(f.name, (req.query as any)?.stamp));
     return sendFile(req, reply, p, storageId, f, inline);
   };
-  // Several files/folders in one ZIP. Submitted as a form so the browser downloads it natively.
-  const zipOf = async (req: any, reply: any, storageId: string, ids: string[]) => {
-    const { ctx, p } = open(req, "DOWNLOAD", storageId);
+  const zipRoots = async (storageId: string, p: any, ids: string[]) => {
     const roots: RemoteFile[] = [];
     for (const id of ids) { try { roots.push(await p.stat(decodeId(id))); } catch (e) { mapProviderError(e, storageId); } }
-    audit({ workspaceId: ctx.workspaceId, userId: ctx.userId, action: "file.download", resourceType: "file", metadata: { storageId, items: roots.length, zip: true }, ip: ctx.ip });
-    return sendZip(req, reply, p, roots, `SuperDrive-${roots.length}-item.zip`);
+    return roots;
+  };
+  // Several files/folders in one ZIP. Submitted as a form so the browser downloads it natively. `planned` is a ZIP that was worked out beforehand (a part of a split download).
+  const zipOf = async (req: any, reply: any, storageId: string, ids: string[], planned?: { entries: ZipEntry[]; name: string }) => {
+    const { ctx, p } = open(req, "DOWNLOAD", storageId);
+    const roots = planned ? [] : await zipRoots(storageId, p, ids);
+    audit({ workspaceId: ctx.workspaceId, userId: ctx.userId, action: "file.download", resourceType: "file", metadata: { storageId, items: ids.length, zip: true }, ip: ctx.ip });
+    return sendZip(req, reply, p, roots, planned?.name ?? zipFileName(undefined, undefined), planned ? { entries: planned.entries } : {});
   };
   const zipBody = z.object({ storageId: z.string(), id: z.union([z.string(), z.array(z.string())]) });
+  const idsOf = (b: { id: string | string[] }) => (Array.isArray(b.id) ? b.id : [b.id]).slice(0, 2000);
   app.post("/files/zip", async (req, reply) => {
     const b = zipBody.parse(req.body);
-    return zipOf(req, reply, b.storageId, (Array.isArray(b.id) ? b.id : [b.id]).slice(0, 2000));
+    return zipOf(req, reply, b.storageId, idsOf(b));
   });
-  // The same ZIP as a plain GET, for clients that cannot submit a form (Android app). The POST hands out a ticket.
-  app.post("/files/zip-ticket", async (req) => {
-    const b = zipBody.parse(req.body); const { ctx } = open(req, "DOWNLOAD", b.storageId);
-    return ok(req, { path: `/api/v1/files/zip/${issueTicket(ctx.userId, (Array.isArray(b.id) ? b.id : [b.id]).slice(0, 2000), b.storageId)}` });
+
+  // What a download would be (how many files, how big), asked before choosing how to download. The walk is remembered for a few minutes so the download itself need not repeat it.
+  const plans = new Map<string, { owner: string; storageId: string; key: string; plan: ZipPlan; at: number }>();
+  const PART_SIZES = [500, 1024, 2048, 4096].map((m) => m * 1024 * 1024);
+  const keyOf = (ids: string[]) => ids.join("\u0001");
+  // "The client went away" is the response connection closing before it finished. (A request's own "close" also fires once its body has been read, which would cancel a POST at once.)
+  const goneWith = (reply: any) => { const ac = new AbortController(); reply.raw.once("close", () => { if (!reply.raw.writableFinished) ac.abort(); }); return ac; };
+  app.post("/files/download-plan", async (req, reply) => {
+    const b = zipBody.parse(req.body); const { ctx, p } = open(req, "DOWNLOAD", b.storageId); const ids = idsOf(b);
+    const ac = goneWith(reply);
+    const plan = await planZip(p, await zipRoots(b.storageId, p, ids), { maxEntries: 200_000, deadlineMs: 30_000, signal: ac.signal });
+    const now = Date.now(); for (const [k, v] of plans) if (now - v.at > 10 * 60_000) plans.delete(k);
+    if (plans.size > 40) plans.clear();
+    const planId = randomToken(12); plans.set(planId, { owner: ctx.userId, storageId: b.storageId, key: keyOf(ids), plan, at: now });
+    const files = plan.entries.filter((e) => !e.isDir);
+    return ok(req, {
+      planId, files: plan.files, folders: plan.folders, bytes: plan.bytes, unknownSizes: plan.unknownSizes, truncated: plan.truncated, zipBytes: zipLength(plan.entries),
+      parts: Object.fromEntries(PART_SIZES.map((s) => [String(s), splitEntries(plan.entries, s).length])),
+      // For "download each file on its own": only offered for a modest number of files.
+      fileList: plan.files <= 100 ? files.map((e) => ({ id: encodeId(e.id!), name: e.name.split("/").pop(), size: e.size })) : null,
+    });
+  });
+
+  // The same ZIP as a plain GET, for clients that cannot submit a form (Android app). The POST hands out one ticket per part (one part unless the download is split).
+  const ticketBody = zipBody.extend({
+    label: z.string().max(200).optional(), stamp: z.string().regex(/^\d{8}-\d{6}$/).optional(), planId: z.string().max(60).optional(),
+    partBytes: z.number().int().min(10 * 1024 * 1024).max(2 ** 40).optional(),
+  });
+  app.post("/files/zip-ticket", async (req, reply) => {
+    const b = ticketBody.parse(req.body); const { ctx, p } = open(req, "DOWNLOAD", b.storageId); const ids = idsOf(b);
+    const known = b.planId ? plans.get(b.planId) : undefined;
+    let plan = known && known.owner === ctx.userId && known.storageId === b.storageId && known.key === keyOf(ids) && !known.plan.truncated ? known.plan : undefined;
+    if (!plan) plan = await planZip(p, await zipRoots(b.storageId, p, ids), { signal: goneWith(reply).signal });
+    const parts = b.partBytes ? splitEntries(plan.entries, b.partBytes) : [plan.entries];
+    const out = parts.map((entries, i) => {
+      const name = zipFileName(b.label, b.stamp, { i: i + 1, n: parts.length });
+      const ticket = issueTicket(ctx.userId, ids, b.storageId, { entries, name }, 15 * 60_000);
+      return { path: `/api/v1/files/zip/${ticket}`, name, bytes: zipLength(entries), files: entries.filter((e) => !e.isDir).length };
+    });
+    return ok(req, { path: out[0]!.path, name: out[0]!.name, parts: out });
   });
   app.get("/files/zip/:ticket", async (req, reply) => {
     const ctx = requireAuth(req); const t = readTicket((req.params as any).ticket, ctx.userId); if (!t?.storageId) throw notFound("Tautan unduhan sudah kedaluwarsa. Coba unduh lagi.");
-    return zipOf(req, reply, t.storageId, t.ids);
+    return zipOf(req, reply, t.storageId, t.ids, t.data as { entries: ZipEntry[]; name: string } | undefined);
   });
   app.get("/files/:storageId/:fileId/download", deliver(false));
   app.get("/files/:storageId/:fileId/preview", deliver(true));

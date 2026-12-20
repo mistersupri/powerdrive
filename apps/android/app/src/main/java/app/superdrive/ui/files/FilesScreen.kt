@@ -167,7 +167,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
         },
         topBar = {
             AnimatedContent(selecting, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "header") { sel ->
-                if (sel) SelectionHeader(count = s.selection.size, onClose = vm::clearSelection, onAll = vm::selectAll, onDownload = { scope.launch { downloadItems(context, api, chosen) } },
+                if (sel) SelectionHeader(count = s.selection.size, onClose = vm::clearSelection, onAll = vm::selectAll, onDownload = { if (needsDownloadChoice(chosen)) dialog = Dialog.Download(chosen) else scope.launch { downloadItems(context, api, chosen) } },
                     onDuplicate = { vm.duplicate(chosen) }, onRename = { dialog = if (chosen.size == 1) Dialog.Rename(chosen.first()) else Dialog.Bulk(chosen) },
                     onShare = { dialog = Dialog.Share(chosen) }, onCopy = { dialog = Dialog.Pick("COPY", chosen) }, onMove = { dialog = Dialog.Pick("MOVE", chosen) }, onDelete = { dialog = Dialog.Delete(chosen) })
                 else PageHeader(
@@ -190,7 +190,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
                                 val here = s.folder
                                 if (s.stack.isNotEmpty() && here != null) {
                                     MenuRow("Detail", Lu.Info) { menu = false; dialog = Dialog.Details(here) }
-                                    MenuRow("Unduh sebagai ZIP", Lu.Download) { menu = false; scope.launch { downloadItems(context, api, listOf(here)) } }
+                                    MenuRow("Unduh", Lu.Download) { menu = false; dialog = Dialog.Download(listOf(here)) }
                                     MenuRow("Ganti nama", Lu.Pencil) { menu = false; dialog = Dialog.Rename(here) }
                                     MenuRow(if (here.starred) "Lepas bintang" else "Beri bintang", Lu.Star) { menu = false; vm.star(here) }
                                     MenuRow("Bagikan", Lu.Share) { menu = false; dialog = Dialog.Share(listOf(here)) }
@@ -272,6 +272,10 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
         is Dialog.Bulk -> RenameToolDialog(d.items, preview = { r -> vm.ops().renameMany(d.items, r, dryRun = true).items }, onApply = { r -> vm.renameMany(d.items, r) }) { dialog = null }
         is Dialog.Delete -> ConfirmDialog("Pindahkan ke sampah?", if (d.items.size == 1) "“${d.items.first().name}” akan dipindahkan ke sampah." else "${d.items.size} item akan dipindahkan ke sampah.", "Hapus", { vm.trash(d.items) }) { dialog = null }
         is Dialog.Pick -> FolderPickerDialog(api, s.storages, s.storage, if (d.type == "MOVE") "Pindahkan" else "Salin", { sid, fid -> vm.transfer(d.type, d.items, sid, fid) }) { dialog = null }
+        is Dialog.Download -> {
+            val label = if (d.items.size == 1 && d.items[0].isFolder) d.items[0].name else s.folderName.ifEmpty { "Semua file" }
+            DownloadDialog(d.items, label, api, onStart = { plan, choice -> scope.launch { startDownload(context, api, d.items, label, plan, choice) } }) { dialog = null }
+        }
         is Dialog.Share -> ShareOptionsSheet(d.items, { role, days, pw, title -> vm.createShare(d.items, role, days, pw, title) }) { dialog = null }
         is Dialog.Tint -> FolderColorDialog(d.f.color, onPick = { key -> vm.setColor(d.f, key); dialog = null }, onDismiss = { dialog = null })
         is Dialog.Claim -> ConfirmDialog("Jadikan milik saya?", "Salinan “${d.f.name}” dibuat di Google Drive Anda (folder “Dimiliki saya”) dan menjadi milik Anda. File aslinya tetap milik pemiliknya. Folder disalin beserta isinya. Penyalinan gagal bila pemilik melarangnya.", "Salin", { vm.claim(d.f) }) { dialog = null }
@@ -327,7 +331,7 @@ private fun RowWithMenu(
             MenuRow("Salin ke…", Lu.Copy) { setRowMenu(null); setDialog(Dialog.Pick("COPY", listOf(f))) }
             MenuRow("Duplikat", Lu.CopyPlus) { setRowMenu(null); vm.duplicate(listOf(f)) }
             MenuRow("Pindahkan ke…", Lu.Move) { setRowMenu(null); setDialog(Dialog.Pick("MOVE", listOf(f))) }
-            MenuRow(if (f.isFolder) "Unduh sebagai ZIP" else "Unduh", Lu.Download) { setRowMenu(null); scope.launch { downloadItems(context, api, listOf(f)) } }
+            MenuRow("Unduh", Lu.Download) { setRowMenu(null); if (f.isFolder) setDialog(Dialog.Download(listOf(f))) else scope.launch { downloadItems(context, api, listOf(f)) } }
             if (s.storage?.provider == "GOOGLE_DRIVE") {
                 app.superdrive.core.googleEditorLabel(f)?.let { lbl -> MenuRow("Buka di $lbl", Lu.Link) { setRowMenu(null); vm.openInGoogle(f) } }
                 MenuRow("Jadikan milik saya", Lu.User) { setRowMenu(null); setDialog(Dialog.Claim(f)) }
@@ -380,6 +384,7 @@ private sealed interface Dialog {
     data class Delete(val items: List<FileEntry>) : Dialog
     data class Pick(val type: String, val items: List<FileEntry>) : Dialog
     data class Share(val items: List<FileEntry>) : Dialog
+    data class Download(val items: List<FileEntry>) : Dialog
     data class Details(val f: FileEntry) : Dialog
     data class Claim(val f: FileEntry) : Dialog
     data class Tint(val f: FileEntry) : Dialog
@@ -416,7 +421,7 @@ private fun CellWithMenu(
             MenuRow("Salin ke…", Lu.Copy) { setRowMenu(null); setDialog(Dialog.Pick("COPY", listOf(f))) }
             MenuRow("Duplikat", Lu.CopyPlus) { setRowMenu(null); vm.duplicate(listOf(f)) }
             MenuRow("Pindahkan ke…", Lu.Move) { setRowMenu(null); setDialog(Dialog.Pick("MOVE", listOf(f))) }
-            MenuRow(if (f.isFolder) "Unduh sebagai ZIP" else "Unduh", Lu.Download) { setRowMenu(null); scope.launch { downloadItems(context, api, listOf(f)) } }
+            MenuRow("Unduh", Lu.Download) { setRowMenu(null); if (f.isFolder) setDialog(Dialog.Download(listOf(f))) else scope.launch { downloadItems(context, api, listOf(f)) } }
             if (s.storage?.provider == "GOOGLE_DRIVE") {
                 app.superdrive.core.googleEditorLabel(f)?.let { lbl -> MenuRow("Buka di $lbl", Lu.Link) { setRowMenu(null); vm.openInGoogle(f) } }
                 MenuRow("Jadikan milik saya", Lu.User) { setRowMenu(null); setDialog(Dialog.Claim(f)) }

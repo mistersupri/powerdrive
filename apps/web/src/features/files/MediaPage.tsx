@@ -14,7 +14,7 @@ import { FileThumb } from "./FileThumb";
 import { IndexBanner } from "./FilesPages";
 import { toast } from "sonner";
 import { DeleteDialog } from "./dialogs";
-import { triggerDownload } from "./transferApi";
+import { downloadItems } from "./transferApi";
 import { usePersistentState } from "@/lib/usePersistentState";
 import { AddToAlbumDialog, AlbumGrid, FolderGrid, type Album, type MediaFolder } from "./AlbumsUi";
 import { Dialog } from "@/ui/Dialog";
@@ -165,7 +165,7 @@ export default function MediaPage() {
         <Select aria-label="Urutkan" value={sort} onChange={(e) => { setSort(e.target.value as typeof sort); setSel(new Set()); }} className="h-9 w-32 text-[13px] sm:w-36">{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
         {chosen.length > 0 ? (<>
           <span className="tnum inline-flex items-center gap-1 rounded-lg bg-primary-soft py-1 pr-1 pl-2.5 text-[13px] font-medium text-primary-ink">{chosen.length} dipilih<IconButton label="Batal pilih" className="size-6" onClick={() => setSel(new Set())}><X className="size-3.5" /></IconButton></span>
-          <Button size="sm" icon={<Download className="size-4" />} disabled={!oneStorage} title={oneStorage ? undefined : "Pilih dari satu penyimpanan untuk mengunduh sekaligus"} onClick={() => triggerDownload(chosen[0]!.storageId, chosen.map((e) => e.id), chosen.length === 1 ? chosen[0]!.name : undefined)}>Unduh{chosen.length > 1 ? " ZIP" : ""}</Button>
+          <Button size="sm" icon={<Download className="size-4" />} disabled={!oneStorage} title={oneStorage ? undefined : "Pilih dari satu penyimpanan untuk mengunduh sekaligus"} onClick={() => downloadItems(chosen[0]!.storageId, chosen, "Media")}>Unduh</Button>
           <Button size="sm" iconOnlyMobile aria-label="Tambah ke album" title="Tambah ke album" icon={<FolderPlus className="size-4" />} onClick={() => setAddOpen(true)}>Album</Button>
           {scope?.kind === "album" && <Button size="sm" iconOnlyMobile aria-label="Keluarkan dari album" title="Keluarkan dari album" icon={<FolderMinus className="size-4" />} onClick={() => void leaveAlbum()}>Keluarkan</Button>}
           <Button size="sm" iconOnlyMobile aria-label="Hapus" title="Hapus" className="text-danger-ink hover:bg-danger-soft hover:text-danger-ink" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>Hapus</Button>

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Toaster } from "sonner";
 import { api, onUnauthorized, setWorkspaceId } from "@/lib/api";
+import { DownloadHost } from "@/features/files/DownloadDialog";
 import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
 import { queryClient } from "@/lib/query";
@@ -239,6 +240,7 @@ export function AppShell() {
   }
   return (
     <ShellCtx.Provider value={{ openMenu: () => setDrawer(true) }}>
+      <DownloadHost />
       <div className="flex h-dvh">
         <aside className="hidden w-60 shrink-0 border-r border-line bg-surface lg:block"><Sidebar /></aside>
         <Presence show={drawer} exitMs={230}>{(closing) => (

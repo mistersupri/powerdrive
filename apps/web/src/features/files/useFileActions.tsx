@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { startTransfer, triggerDownload, type Destination } from "./transferApi";
+import { downloadItems, startTransfer, triggerDownload, type Destination } from "./transferApi";
 import { previewable } from "@/lib/fileType";
 import type { MenuItem } from "@/ui/Menu";
 import { enqueueUploads, type UploadInput } from "@/features/uploads/manager";
@@ -121,7 +121,7 @@ export function useFileActions({ storage, folderId, folderName, location, onDeta
     const multi = list.length > 1;
     return [
       { label: e.isFolder ? "Buka" : "Pratinjau", icon: e.isFolder ? <FolderOpen /> : <Eye />, hidden: multi, onSelect: () => open(e) },
-      { label: e.isFolder ? "Unduh sebagai ZIP" : "Unduh", icon: <Download />, hidden: !can("DOWNLOAD"), onSelect: () => triggerDownload(e.storageId, list.map((x) => x.id), list.length === 1 ? list[0]!.name : undefined) },
+      { label: "Unduh", icon: <Download />, hidden: !can("DOWNLOAD"), onSelect: () => downloadItems(e.storageId, list, folderName) },
       { label: "Salin ke…", icon: <Copy />, hidden: !can("COPY"), divider: true, onSelect: () => setDlg({ t: "transfer", mode: "COPY", list }) },
       { label: "Pindahkan ke…", icon: <FolderInput />, hidden: !can("MOVE"), onSelect: () => setDlg({ t: "transfer", mode: "MOVE", list }) },
       { label: "Duplikat", icon: <CopyPlus />, hidden: !can("COPY") || !can("UPLOAD"), onSelect: () => { void duplicate(list); } },
@@ -189,6 +189,6 @@ export function useFileActions({ storage, folderId, folderName, location, onDeta
     duplicateSelected: () => { if (selectedEntries.length) void duplicate(selectedEntries); },
     renameSelected: () => { if (selectedEntries.length === 1) setDlg({ t: "rename", e: selectedEntries[0]! }); else if (selectedEntries.length) setDlg({ t: "bulk", list: selectedEntries }); },
     deleteSelected: () => selectedEntries.length && setDlg({ t: "delete", list: selectedEntries }),
-    downloadSelected: () => selectedEntries.length && triggerDownload(storageId, selectedEntries.map((e) => e.id), selectedEntries.length === 1 ? selectedEntries[0]!.name : undefined),
+    downloadSelected: () => selectedEntries.length && downloadItems(storageId, selectedEntries, folderName),
   };
 }
