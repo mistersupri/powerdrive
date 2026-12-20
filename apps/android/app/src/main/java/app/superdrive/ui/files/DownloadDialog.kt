@@ -97,7 +97,7 @@ private fun OptionRow(on: Boolean, enabled: Boolean, title: String, hint: String
         verticalAlignment = androidx.compose.ui.Alignment.Top,
     ) {
         RadioButton(on, onClick = null, enabled = enabled, modifier = Modifier.padding(start = 8.dp, top = 6.dp, end = 12.dp))
-        Column(Modifier.padding(vertical = 6.dp, end = 8.dp)) {
+        Column(Modifier.padding(top = 6.dp, bottom = 6.dp, end = 8.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (enabled) c.ink else c.faint)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = if (enabled) c.muted else c.faint)
         }
