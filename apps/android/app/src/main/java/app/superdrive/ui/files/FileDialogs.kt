@@ -97,7 +97,7 @@ fun ConfirmDialog(title: String, message: String, confirm: String, onYes: () -> 
 
 /** Picks a destination folder by walking the tree; only folders are listed. */
 @Composable
-fun FolderPickerDialog(api: Api, storages: List<Storage>, start: Storage?, verb: String, onPick: (storageId: String, folderId: String) -> Unit, onDismiss: () -> Unit, onPickPath: ((storageId: String, folderId: String, path: String) -> Unit)? = null) {
+fun FolderPickerDialog(api: Api, storages: List<Storage>, start: Storage?, verb: String, onPick: (storageId: String, folderId: String) -> Unit, onPickPath: ((storageId: String, folderId: String, path: String) -> Unit)? = null, onDismiss: () -> Unit) {
     var storage by remember { mutableStateOf(start ?: storages.firstOrNull()) }
     var stack by remember { mutableStateOf(listOf<Pair<String, String>>()) } // id to name
     var folders by remember { mutableStateOf<List<FileEntry>>(emptyList()) }

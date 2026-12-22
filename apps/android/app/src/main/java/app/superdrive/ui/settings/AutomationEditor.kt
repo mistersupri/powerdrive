@@ -232,8 +232,9 @@ fun AutomationEditor(api: Api, item: AutomationItem?, onDone: (changed: Boolean)
         }
     }
     pickFor?.let { target ->
-        FolderPickerDialog(api, storages, storages.firstOrNull { it.id == (if (target is StepDraft) target.storageId else storageId) }, if (target == "where") "Pantau" else "Pilih", { _, _ -> }, { pickFor = null },
-            onPickPath = { sid, fid, path -> if (target is StepDraft) { target.storageId = sid; target.folderId = fid; target.label = path } else { storageId = sid; folderId = fid; place = path } })
+        FolderPickerDialog(api, storages, storages.firstOrNull { it.id == (if (target is StepDraft) target.storageId else storageId) }, if (target == "where") "Pantau" else "Pilih", { _, _ -> },
+            onPickPath = { sid, fid, path -> if (target is StepDraft) { target.storageId = sid; target.folderId = fid; target.label = path } else { storageId = sid; folderId = fid; place = path } },
+            onDismiss = { pickFor = null })
     }
     if (confirmDelete && item != null) ConfirmDialog("Hapus “${item.name}”?", "Riwayat jalannya ikut terhapus. File tidak disentuh.", "Hapus", {
         confirmDelete = false
