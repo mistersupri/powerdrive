@@ -89,6 +89,7 @@ class Api(val server: String, private val cookies: CookieStore, private val work
 
     suspend inline fun <reified T> get(path: String): T = json.decodeFromJsonElement(serializer<T>(), raw("GET", path, null))
     suspend inline fun <reified T> post(path: String, body: JsonElement? = null): T = json.decodeFromJsonElement(serializer<T>(), raw("POST", path, body))
+    suspend inline fun <reified T> put(path: String, body: JsonElement? = null): T = json.decodeFromJsonElement(serializer<T>(), raw("PUT", path, body))
     suspend fun send(method: String, path: String, body: JsonElement? = null) { raw(method, path, body) }
 
     fun thumbnail(f: FileEntry, size: Int = 256) = url("/files/${f.storageId}/${f.id}/thumbnail?s=$size${f.version?.let { "&v=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""}")

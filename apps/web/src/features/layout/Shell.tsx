@@ -1,10 +1,11 @@
 import type { NotificationDto, StorageConnectionDto } from "@superdrive/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRightLeft, Bell, Check, ChevronRight, ChevronsUpDown, Clock, Columns2, FolderOpen, Images, SlidersHorizontal, HardDrive, LayoutDashboard, Link2, LogOut, Menu as MenuIcon, Moon, Search, Settings, Star, Sun, Trash2, Users, X, Globe, Zap } from "lucide-react";
+import { Plus, Activity, ArrowRightLeft, Bell, Check, ChevronRight, ChevronsUpDown, Clock, Columns2, FolderOpen, Images, SlidersHorizontal, HardDrive, LayoutDashboard, Link2, LogOut, Menu as MenuIcon, Moon, Search, Settings, Star, Sun, Trash2, Users, X, Globe, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Toaster } from "sonner";
 import { api, onUnauthorized, setWorkspaceId } from "@/lib/api";
+import { NameDialog } from "@/features/files/dialogs";
 import { DownloadHost } from "@/features/files/DownloadDialog";
 import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
@@ -144,19 +145,23 @@ function MfaGate() {
 }
 
 function WorkspaceSwitcher() {
-  const me = useMe().data; const { workspace } = useWorkspace(); const menu = useMenu(); const nav = useNavigate();
+  const me = useMe().data; const { workspace } = useWorkspace(); const menu = useMenu(); const nav = useNavigate(); const [creating, setCreating] = useState(false);
+  const switchTo = (id: string) => { setWorkspaceId(id); queryClient.clear(); disconnectTransfers(); connectTransfers(); nav("/"); location.reload(); };
   if (!me || !workspace) return <div className="px-4 pb-2"><Skeleton className="h-10" /></div>;
   return (
     <div className="px-3 pb-2">
       <button className="flex w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-2"
         onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu.open(r.left, r.bottom + 4, [
           ...me.workspaces.map((w) => ({ label: w.name, icon: w.id === workspace.id ? <Check /> : undefined, onSelect: () => { if (w.id !== workspace.id) { setWorkspaceId(w.id); queryClient.clear(); disconnectTransfers(); connectTransfers(); nav("/"); location.reload(); } } })),
+          { label: "Workspace baru…", icon: <Plus />, divider: true, onSelect: () => setCreating(true) },
         ]); }}>
         <span className="grid size-7 place-items-center rounded-md bg-navy text-[12px] font-bold text-white">{workspace.name[0]?.toUpperCase()}</span>
         <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{workspace.name}</span><span className="block text-[11px] text-muted">{({ OWNER: "Pemilik", ADMIN: "Admin", MEMBER: "Anggota", VIEWER: "Pembaca" } as const)[workspace.role]}</span></span>
         <ChevronsUpDown className="size-4 text-muted" aria-hidden />
       </button>
       {menu.element}
+      <NameDialog open={creating} title="Workspace baru" label="Nama workspace" action="Buat" onClose={() => setCreating(false)}
+        onSubmit={async (name) => { const w = await api<{ id: string }>("/workspaces", { body: { name } }); switchTo(w.id); }} />
     </div>
   );
 }

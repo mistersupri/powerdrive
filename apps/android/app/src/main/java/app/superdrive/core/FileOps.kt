@@ -35,6 +35,15 @@ fun googleEditorLabel(f: FileEntry): String? {
 /** Everything a person can do to a file or folder. Each call is one request; the server decides what is allowed. */
 class FileOps(private val api: Api) {
     suspend fun rename(f: FileEntry, name: String) { api.send("POST", "/files/rename", buildJsonObject { put("storageId", f.storageId); put("fileId", f.id); put("name", name) }) }
+    /** A new Markdown ("markdown") or plain-text ("text") document in a folder. Without a name the server picks "Dokumen baru.md" / "Catatan baru.txt" and numbers a taken name. */
+    suspend fun newDocument(storageId: String, parentId: String, kind: String, name: String): FileEntry =
+        api.post("/files/new-document", buildJsonObject { put("storageId", storageId); put("parentId", parentId); put("kind", kind); if (name.isNotBlank()) put("name", name.trim()) })
+    /** The current state of a file as the server lists it (same id, or the same name if the id changed), or null when it is gone. */
+    suspend fun listOne(f: FileEntry): FileEntry? =
+        api.get<FileListing>("/files?storageId=${f.storageId}&folderId=${java.net.URLEncoder.encode(f.parentId ?: "root", "UTF-8")}&limit=1000").items.let { l -> l.firstOrNull { it.id == f.id } ?: l.firstOrNull { it.name == f.name && !it.isFolder } }
+    /** Replaces a document's text. [version] is the one the editor opened; the server refuses (STALE_VERSION) when the file changed since. Null overwrites. */
+    suspend fun saveText(f: FileEntry, text: String, version: String?): FileEntry =
+        api.put("/files/${f.storageId}/${f.id}/text", buildJsonObject { put("text", text); if (version != null) put("expectVersion", version) })
     /** Creates the folders of a list (one name per line, indented lines are subfolders). Returns how many were created and how many already existed. */
     suspend fun newFolders(storageId: String, parentId: String, text: String): Pair<Int, Int> {
         val r: FolderBatchResult = api.post("/files/folders/batch", buildJsonObject { put("storageId", storageId); put("parentId", parentId); put("text", text) })

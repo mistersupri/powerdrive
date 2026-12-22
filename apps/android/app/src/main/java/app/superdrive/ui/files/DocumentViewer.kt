@@ -112,7 +112,7 @@ private class PdfDoc(file: File) : AutoCloseable {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DocumentViewer(f: FileEntry, api: Api, onClose: () -> Unit, onDownload: () -> Unit) {
+fun DocumentViewer(f: FileEntry, api: Api, onClose: () -> Unit, onDownload: () -> Unit, onEdit: (() -> Unit)? = null) {
     BackHandler(onBack = onClose)
     // Word, Excel and PowerPoint files that live in Google Drive can be opened in Google's editors.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -126,6 +126,7 @@ fun DocumentViewer(f: FileEntry, api: Api, onClose: () -> Unit, onDownload: () -
             app.superdrive.ui.design.PageHeader(f.name, subtitle = listOfNotNull(f.size?.let { android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, it) }, f.mimeType).joinToString(" · ").ifEmpty { null },
                 leading = { app.superdrive.ui.design.BarIcon(app.superdrive.ui.design.Lu.Back, "Tutup", onClose, tint = MaterialTheme.colorScheme.onSurface) }) {
                 googleUrl?.let { u -> app.superdrive.ui.design.BarIcon(app.superdrive.ui.design.Lu.Link, "Buka di ${app.superdrive.core.googleEditorLabel(f) ?: "Google"}", { try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (_: Exception) { } }, tint = MaterialTheme.colorScheme.primary) }
+                onEdit?.let { e -> app.superdrive.ui.design.BarIcon(app.superdrive.ui.design.Lu.Pencil, "Sunting", e, tint = MaterialTheme.colorScheme.primary) }
                 app.superdrive.ui.design.BarIcon(app.superdrive.ui.design.Lu.Download, "Unduh", onDownload, tint = MaterialTheme.colorScheme.primary)
             }
         },

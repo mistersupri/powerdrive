@@ -228,6 +228,11 @@ class FilesViewModel(private val api: Api, private val ops: FileOps = FileOps(ap
 
     fun setColor(f: FileEntry, color: String) = act("Warna folder diubah") { ops.setColor(f, color) }
     fun rename(f: FileEntry, name: String) { if (name.isNotBlank() && name != f.name) act("Nama diubah") { ops.rename(f, name.trim()) } }
+    /** Creates a Markdown or text document here and hands it back to be opened in the editor. */
+    fun newDocument(kind: String, name: String, open: (FileEntry) -> Unit) {
+        val s = _state.value; val st = s.storage ?: return
+        viewModelScope.launch { try { val f = ops.newDocument(st.id, folderId(s), kind, name); load(refresh = true); open(f) } catch (e: ApiException) { _state.update { it.copy(notice = e.message) } } }
+    }
     fun newFolders(text: String) {
         val s = _state.value; val st = s.storage ?: return
         if (text.isBlank()) return

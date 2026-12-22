@@ -21,6 +21,7 @@ object Lu {
     val Folder by lazy { icon("folder", 1.8f, "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z") }
     val FolderPlus by lazy { icon("folder-plus", 1.8f, "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z", "M12 10v6", "M9 13h6") }
     val File by lazy { icon("file", 1.8f, FILE, FOLD) }
+    val FilePlus by lazy { icon("file-plus", 1.8f, FILE, FOLD, "M9 15h6", "M12 18v-6") }
     val FileText by lazy { icon("file-text", 1.8f, FILE, FOLD, "M10 9H8", "M16 13H8", "M16 17H8") }
     val FileImage by lazy { icon("file-image", 1.8f, FILE, FOLD, "M11 11.5a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0", "m20 17-1.3-1.3a2.4 2.4 0 0 0-3.4 0L9 22") }
     val FileVideo by lazy { icon("file-video", 1.8f, FILE, FOLD, "m10 11 5 3-5 3Z") }
@@ -39,6 +40,10 @@ object Lu {
     val ChevronRight by lazy { icon("chevron-right", 2f, "m9 18 6-6-6-6") }
     val ChevronDown by lazy { icon("chevron-down", 2f, "m6 9 6 6 6-6") }
     val Check by lazy { icon("check", 2.4f, "M20 6 9 17l-5-5") }
+    val Bold by lazy { icon("bold", 2.2f, "M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8") }
+    val Italic by lazy { icon("italic", 2f, "M19 4h-9", "M14 20H5", "M15 4 9 20") }
+    val Heading by lazy { icon("heading", 2f, "M6 12h12", "M6 20V4", "M18 20V4") }
+    val Code by lazy { icon("code", 2f, "m16 18 6-6-6-6", "m8 6-6 6 6 6") }
     val Plus by lazy { icon("plus", 2.2f, "M5 12h14", "M12 5v14") }
     val X by lazy { icon("x", 2f, "M18 6 6 18", "m6 6 12 12") }
     val Back by lazy { icon("arrow-left", 2f, "m12 19-7-7 7-7", "M19 12H5") }

@@ -34,7 +34,8 @@ import app.superdrive.core.AutomationItem
 import app.superdrive.core.AutomationRun
 import app.superdrive.ui.design.EmptyState
 import app.superdrive.ui.design.Lu
-import app.superdrive.ui.design.Notice
+import app.superdrive.ui.design.BtnKind
+import app.superdrive.ui.design.SdButton
 import app.superdrive.ui.design.SdCard
 import app.superdrive.ui.design.SdSwitch
 import app.superdrive.ui.design.StatusPill
@@ -77,6 +78,7 @@ private val RUN_LABEL = mapOf("OK" to "Berhasil", "PARTIAL" to "Sebagian", "FAIL
 fun AutomationsPage(api: Api, say: (String) -> Unit) {
     val c = MaterialTheme.sd; val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<AutomationItem>?>(null) }; var error by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<AutomationItem?>(null) }; var creating by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }; var runs by remember { mutableStateOf<List<AutomationRun>>(emptyList()) }; var busy by remember { mutableStateOf<String?>(null) }
     suspend fun load() { try { items = api.get<List<AutomationItem>>("/automations"); error = null } catch (e: ApiException) { error = e.message } }
     LaunchedEffect(Unit) { load() }
@@ -84,9 +86,12 @@ fun AutomationsPage(api: Api, say: (String) -> Unit) {
     when {
         items == null && error == null -> androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         error != null && items == null -> EmptyState(Lu.Info, "Tidak dapat memuat otomasi", error)
-        items.isNullOrEmpty() -> EmptyState(Lu.Zap, "Belum ada otomasi", "Buat otomasi di situs web: merapikan file yang masuk, mencadangkan folder tiap malam, atau membersihkan file lama.")
+        items.isNullOrEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            EmptyState(Lu.Zap, "Belum ada otomasi", "Rapikan file yang masuk, cadangkan folder tiap malam, atau bersihkan file lama secara otomatis.")
+            SdButton("Buat otomasi", { creating = true }, icon = Lu.Plus, modifier = Modifier.padding(top = 12.dp))
+        }
         else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Notice("Membuat dan mengubah otomasi dilakukan di situs web. Di sini Anda bisa menyalakan, mencoba, dan melihat riwayatnya.", c.surface2 to c.muted, Lu.Info) }
+            item { SdButton("Buat otomasi", { creating = true }, icon = Lu.Plus) }
             items(items!!, key = { it.id }) { a ->
                 val bad = a.lastStatus == "FAILED" || a.lastStatus == "DENIED"
                 SdCard(Modifier.fillMaxWidth()) {
@@ -109,6 +114,7 @@ fun AutomationsPage(api: Api, say: (String) -> Unit) {
                                 Mini("Pratinjau", Lu.Search, busy == a.id) { act(a.id) { val r = api.post<AutomationRun>("/automations/${a.id}/run", buildJsonObject { put("dryRun", true) }); say(r.message ?: "Selesai") } }
                                 Mini("Jalankan", Lu.Play, busy == a.id) { act(a.id) { val r = api.post<AutomationRun>("/automations/${a.id}/run", buildJsonObject { put("dryRun", false) }); say(r.message ?: "Selesai") } }
                             }
+                            Mini("Ubah", Lu.Pencil, false) { editing = a }
                             Mini("Riwayat", Lu.Clock, false) { scope.launch { if (open == a.id) open = null else try { runs = api.get<List<AutomationRun>>("/automations/${a.id}/runs"); open = a.id } catch (e: ApiException) { say(e.message ?: "Gagal.") } } }
                         }
                         if (open == a.id) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -125,6 +131,7 @@ fun AutomationsPage(api: Api, say: (String) -> Unit) {
             }
         }
     }
+    if (creating || editing != null) AutomationEditor(api, editing, { changed -> creating = false; editing = null; if (changed) scope.launch { load() } }, say)
 }
 
 @Composable

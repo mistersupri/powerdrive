@@ -115,6 +115,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
     val prefs = remember { context.getSharedPreferences("superdrive", android.content.Context.MODE_PRIVATE) }
     var grid by remember { mutableStateOf(prefs.getBoolean("files_grid", false)) }
     var viewing by remember { mutableStateOf<FileEntry?>(null) }
+    var editing by remember { mutableStateOf<FileEntry?>(null) }
     var gallery by remember { mutableStateOf<Pair<List<FileEntry>, Int>?>(null) }
     var view by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(FileView.All) }
     var lastStorage by remember { mutableStateOf(s.storage?.id) }
@@ -141,7 +142,8 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
     }
     DisposableEffect(viewing, gallery) { onFullscreen(viewing != null || gallery != null); onDispose { onFullscreen(false) } }
     gallery?.let { (items, idx) -> app.superdrive.ui.media.MediaViewer(items, idx, api, imageLoader, onClose = { gallery = null }); return }
-    viewing?.let { v -> DocumentViewer(v, api, onClose = { viewing = null }, onDownload = { enqueueDownload(context, api.download(v), v.name, v.mimeType) }); return }
+    editing?.let { e -> DocumentEditor(e, api, onClose = { editing = null; vm.refresh() }, say = { m -> vm.say(m) }); return }
+    viewing?.let { v -> DocumentViewer(v, api, onEdit = if (isEditableText(v)) ({ editing = v; viewing = null }) else null, onClose = { viewing = null }, onDownload = { enqueueDownload(context, api.download(v), v.name, v.mimeType) }); return }
     val chosen = s.items.filter { it.id in s.selection }
     BackHandler(enabled = selecting) { vm.clearSelection() }
     BackHandler(enabled = !selecting && s.stack.isNotEmpty()) { vm.up() }
@@ -162,6 +164,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
                     MenuRow("Unggah folder", Lu.UploadFolder) { fabMenu = false; folderPicker.launch(null) }
                     MenuRow("Folder baru", Lu.FolderPlus) { fabMenu = false; dialog = Dialog.NewFolder }
                     MenuRow("Folder dari daftar", Lu.List) { fabMenu = false; dialog = Dialog.FolderList }
+                    MenuRow("Dokumen baru", Lu.FilePlus) { fabMenu = false; dialog = Dialog.NewDoc }
                 }
             }
         },
@@ -267,6 +270,7 @@ fun FilesScreen(vm: FilesViewModel, api: Api, imageLoader: ImageLoader, isAdmin:
 
     dialog?.let { d -> when (d) {
         is Dialog.FolderList -> FolderListDialog(vm::newFolders) { dialog = null }
+        is Dialog.NewDoc -> NewDocumentDialog(onCreate = { k, n -> vm.newDocument(k, n) { f -> editing = f } }, onDismiss = { dialog = null })
         is Dialog.NewFolder -> NameDialog("Folder baru", "", "Buat", vm::newFolder) { dialog = null }
         is Dialog.Rename -> NameDialog("Ganti nama", d.f.name, "Simpan", { n -> vm.rename(d.f, n) }) { dialog = null }
         is Dialog.Bulk -> RenameToolDialog(d.items, preview = { r -> vm.ops().renameMany(d.items, r, dryRun = true).items }, onApply = { r -> vm.renameMany(d.items, r) }) { dialog = null }
@@ -379,6 +383,7 @@ private fun FileRow(f: FileEntry, api: Api, imageLoader: ImageLoader, selecting:
 private sealed interface Dialog {
     data object NewFolder : Dialog
     data object FolderList : Dialog
+    data object NewDoc : Dialog
     data class Rename(val f: FileEntry) : Dialog
     data class Bulk(val items: List<FileEntry>) : Dialog
     data class Delete(val items: List<FileEntry>) : Dialog

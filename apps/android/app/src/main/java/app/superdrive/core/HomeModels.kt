@@ -52,7 +52,7 @@ fun auditLabel(action: String): String = when (action) {
 )
 /** An automation as the server describes it. trigger and actions stay as JSON; the screen only reads a few fields. */
 @Serializable data class AutomationItem(
-    val id: String, val name: String, val enabled: Boolean = true, val storageName: String? = null, val folderPath: String? = null, val recursive: Boolean = true,
+    val id: String, val name: String, val enabled: Boolean = true, val storageId: String? = null, val folderId: String? = null, val conditions: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()), val storageName: String? = null, val folderPath: String? = null, val recursive: Boolean = true,
     val trigger: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()), val actions: List<kotlinx.serialization.json.JsonObject> = emptyList(),
     val nextRunAt: String? = null, val lastRunAt: String? = null, val lastStatus: String? = null, val lastMessage: String? = null, val canEdit: Boolean = false, val createdByName: String = "",
 )
