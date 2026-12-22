@@ -1,6 +1,6 @@
 import type { FileEntry } from "@superdrive/shared";
 import { PROVIDER_LABEL } from "@superdrive/shared";
-import { ChevronRight, Copy, CopyPlus, ListOrdered, Pencil, Info, Download, FolderInput, FolderOpen, FolderPlus, HardDrive, Share2, Trash2, Upload, X } from "lucide-react";
+import { ChevronRight, FilePlus, Copy, CopyPlus, ListOrdered, Pencil, Info, Download, FolderInput, FolderOpen, FolderPlus, HardDrive, Share2, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -93,6 +93,7 @@ export function StoragePage({ forcedStorageId }: { forcedStorageId?: string }) {
           {a.can("UPLOAD") && <>
             <Button variant="primary" size="sm" iconOnlyMobile aria-haspopup="menu" icon={<Upload className="size-4" />} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); uploadMenu.open(r.left, r.bottom + 4, [{ label: "Unggah file", icon: <Upload />, onSelect: a.pickFiles }, { label: "Unggah folder", icon: <FolderInput />, onSelect: a.pickFolder }]); }}>Unggah</Button>
             <Button size="sm" iconOnlyMobile icon={<FolderPlus className="size-4" />} onClick={a.newFolder}>Folder baru</Button>
+            <Button size="sm" iconOnlyMobile icon={<FilePlus className="size-4" />} onClick={a.newDocument}>Dokumen baru</Button>
           </>}
           <FilterButton value={filter} onChange={setFilter} />
         </>) : (<>

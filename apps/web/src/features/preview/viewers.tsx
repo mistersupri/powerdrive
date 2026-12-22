@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { wheelZoomFactor } from "@/lib/wheelZoom";
 import { IconButton } from "@/ui/Button";
+import { MarkdownView } from "@/ui/MarkdownView";
 import { Spinner } from "@/ui/misc";
 import { useFileUrls } from "@/features/files/urls";
 import { decodeText, listZip, parseCsv, useBytes, type ZipEntry } from "./data";
@@ -139,9 +140,16 @@ export function AudioViewer({ f }: { f: FileEntry }) {
 export function TextViewer({ f }: { f: FileEntry }) {
   const urls = useFileUrls(); const b = useBytes(urls.preview(f), 1024 * 1024);
   const [wrap, setWrap] = useState(false); const [q, setQ] = useState("");
+  // Markdown documents open as a formatted page, with a switch to the plain text.
+  const isMd = /\.(md|markdown)$/i.test(f.name); const [source, setSource] = useState(false);
   const text = useMemo(() => (b.data ? decodeText(b.data.buf) : ""), [b.data]);
   const lines = useMemo(() => text.split("\n"), [text]);
   if (b.loading) return <Loading />; if (b.error) return <Msg>{b.error}</Msg>;
+  if (isMd && !source) return (
+    <div className="flex h-full flex-col">
+      <Toolbar><span className="text-muted">Tampilan Markdown</span><span className="flex-1" /><button onClick={() => setSource(true)} className="rounded-md px-2 py-1 text-muted hover:bg-surface-2">Lihat teks</button></Toolbar>
+      <div className="scroll-thin min-h-0 flex-1 overflow-auto bg-surface px-5 py-5"><MarkdownView src={text} className="mx-auto max-w-3xl" /></div>
+    </div>);
   const needle = q.trim().toLowerCase();
   const matches = needle ? lines.reduce((n, l) => n + (l.toLowerCase().includes(needle) ? 1 : 0), 0) : 0;
   return (
@@ -150,6 +158,7 @@ export function TextViewer({ f }: { f: FileEntry }) {
         <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-faint" aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari di teks" aria-label="Cari di teks" className="h-8 w-48 rounded-md bg-surface-2 pr-2 pl-7 text-[13px] focus:ring-2 focus:ring-primary/30 focus:outline-none" /></div>
         {needle && <span className="tnum text-muted">{matches} baris cocok</span>}
         <span className="flex-1" />
+        {isMd && <button onClick={() => setSource(false)} className="rounded-md px-2 py-1 text-muted hover:bg-surface-2">Lihat tampilan</button>}
         <button aria-pressed={wrap} onClick={() => setWrap((w) => !w)} className={cn("inline-flex items-center gap-1 rounded-md px-2 py-1", wrap ? "bg-primary-soft text-primary-ink" : "text-muted hover:bg-surface-2")}><WrapText className="size-3.5" />Bungkus baris</button>
         <button onClick={() => void navigator.clipboard.writeText(text)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-muted hover:bg-surface-2"><Copy className="size-3.5" />Salin</button>
       </Toolbar>
