@@ -46,7 +46,7 @@ export function changedFolders(userId: string, storageId: string, ids: string[])
 
 /* ---------------- activity per file ---------------- */
 
-export type FileAction = "create" | "upload" | "rename" | "delete" | "restore" | "move" | "view" | "download" | "share" | "unshare" | "share_role" | "comment" | "tag";
+export type FileAction = "create" | "upload" | "rename" | "edit" | "delete" | "restore" | "move" | "view" | "download" | "share" | "unshare" | "share_role" | "comment" | "tag";
 /** Record what happened to a file. Repeated views/downloads by the same actor within a minute count once. */
 export function logActivity(ctx: AuthCtx, storageId: string, fileRaw: string, action: FileAction, meta: Record<string, unknown> = {}, shareId?: string) {
   const actor = actorOf(ctx, shareId);

@@ -16,6 +16,7 @@ import { audit } from "../lib/audit.ts";
 import { badRequest, notFound } from "../lib/errors.ts";
 import { metaOf, sendFile, sendFolderZip, sendLocalFile, sendThumbnail, sendZip } from "../modules/delivery.ts";
 import { compatKey, compatPath, compatState, startCompat } from "../modules/videoCompat.ts";
+import { createDocument, saveText } from "../modules/documents.ts";
 import { createFolder, createFolderTree, deleteFile, folderPreviews, listFolder, previewRenames, renameMany, setFolderColor, renameFile, searchIndex, setStar, toEntry } from "../modules/files.ts";
 import { requireStorage } from "../modules/permissions.ts";
 import { getThumbnail, pickSize } from "../modules/thumbnails.ts";
@@ -152,6 +153,18 @@ export async function fileRoutes(app: FastifyInstance) {
     const b = z.object({ storageId: z.string(), parentId: z.string().default(ROOT), text: z.string().max(40_000) }).parse(req.body);
     const { ctx, p } = open(req, "UPLOAD", b.storageId);
     return ok(req, await createFolderTree(ctx, b.storageId, p, decodeId(b.parentId), b.text));
+  });
+
+  // New Markdown / plain-text document, and saving the text of one in the built-in editor.
+  app.post("/files/new-document", async (req) => {
+    const b = z.object({ storageId: z.string(), parentId: z.string().default(ROOT), kind: z.enum(["markdown", "text"]).default("markdown"), name: z.string().max(255).optional(), text: z.string().max(2 * 1024 * 1024).optional() }).parse(req.body);
+    const { ctx, p } = open(req, "UPLOAD", b.storageId);
+    return ok(req, await createDocument(ctx, b.storageId, p, decodeId(b.parentId), b.kind, b.name, b.text));
+  });
+  app.put("/files/:storageId/:fileId/text", { bodyLimit: 3 * 1024 * 1024 }, async (req) => {
+    const { storageId, fileId } = req.params as any; const b = z.object({ text: z.string().max(2 * 1024 * 1024), expectVersion: z.string().max(300).nullish() }).parse(req.body);
+    const { ctx, p } = open(req, "UPLOAD", storageId);
+    return ok(req, await saveText(ctx, storageId, p, decodeId(fileId), b.text, b.expectVersion));
   });
 
   app.post("/files/rename", async (req) => {

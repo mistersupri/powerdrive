@@ -40,7 +40,7 @@ import kotlinx.serialization.Serializable
 
 /** Short label for an audit action such as "file.upload". */
 fun auditLabel(action: String): String = when (action) {
-    "file.upload", "upload" -> "mengunggah file"; "file.rename" -> "mengganti nama"; "file.delete", "file.trash" -> "menghapus file"
+    "file.upload", "upload" -> "mengunggah file"; "file.rename" -> "mengganti nama"; "file.edit" -> "menyunting dokumen"; "file.create_document" -> "membuat dokumen"; "file.delete", "file.trash" -> "menghapus file"
     "file.move" -> "memindahkan file"; "file.copy" -> "menyalin file"; "share.create" -> "membuat tautan berbagi"; "auth.login" -> "masuk"
     else -> action.replace('.', ' ').replace('_', ' ')
 }

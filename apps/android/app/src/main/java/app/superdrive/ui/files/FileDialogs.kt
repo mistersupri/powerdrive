@@ -194,7 +194,7 @@ fun ShareResultDialog(link: ShareLink, onDismiss: () -> Unit) {
 }
 
 private fun actionLabel(a: String) = when (a) {
-    "file.upload", "upload" -> "Diunggah"; "file.rename", "rename" -> "Diganti nama"; "file.delete", "delete", "file.trash" -> "Dihapus"
+    "file.upload", "upload" -> "Diunggah"; "file.rename", "rename" -> "Diganti nama"; "file.edit", "edit" -> "Disunting"; "file.delete", "delete", "file.trash" -> "Dihapus"
     "file.move", "move" -> "Dipindah"; "file.copy", "copy" -> "Disalin"; "share.create" -> "Dibagikan"; "file.restore" -> "Dipulihkan"; else -> a.substringAfterLast('.').replaceFirstChar { it.uppercase() }
 }
 
