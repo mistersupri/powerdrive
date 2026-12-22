@@ -1,6 +1,6 @@
 import type { ConflictPolicy, FileEntry, Permission, StorageConnectionDto, TransferJobDto } from "@superdrive/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, CopyPlus, FilePlus, FilePen, ListOrdered, ListPlus, Download, ExternalLink, Eye, FolderInput, Palette, FolderOpen, FolderPlus, Pencil, RefreshCw, Share2, Star, Trash2, Upload, Info, UserCheck } from "lucide-react";
+import { Plug, Check, Copy, CopyPlus, FilePlus, FilePen, ListOrdered, ListPlus, Download, ExternalLink, Eye, FolderInput, Palette, FolderOpen, FolderPlus, Pencil, RefreshCw, Share2, Star, Trash2, Upload, Info, UserCheck } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -13,6 +13,8 @@ import { DeleteDialog, NameDialog, TransferDialog } from "./dialogs";
 import { RenameTool } from "./RenameTool";
 import { FolderListDialog } from "./FolderListDialog";
 import { DocumentEditor } from "./DocumentEditor";
+import { pluginFileActions, pluginUrl, useApps } from "@/features/apps/appsApi";
+import { useNavigate } from "react-router";
 import { NewDocumentDialog } from "./NewDocumentDialog";
 import { Preview } from "@/features/preview/Preview";
 import { ShareDialog } from "@/features/share/ShareDialog";
@@ -46,7 +48,7 @@ interface Args {
 
 /** Everything a file view can do, with its dialogs. Pages render `dialogs` and use `menuFor` / handlers. */
 export function useFileActions({ storage, folderId, folderName, location, onDetails, entries, allEntries, selection, onOpenFolder }: Args) {
-  const qc = useQueryClient();
+  const qc = useQueryClient(); const navigate = useNavigate(); const apps = useApps().data?.apps;
   const perms = useMemo(() => new Set<Permission>(storage?.permissions ?? []), [storage]);
   const can = (p: Permission) => perms.has(p);
   const [shareTarget, setShareTarget] = useState<FileEntry[]>([]);
@@ -133,6 +135,7 @@ export function useFileActions({ storage, folderId, folderName, location, onDeta
       { label: "Salin ke…", icon: <Copy />, hidden: !can("COPY"), divider: true, onSelect: () => setDlg({ t: "transfer", mode: "COPY", list }) },
       { label: "Pindahkan ke…", icon: <FolderInput />, hidden: !can("MOVE"), onSelect: () => setDlg({ t: "transfer", mode: "MOVE", list }) },
       { label: "Duplikat", icon: <CopyPlus />, hidden: !can("COPY") || !can("UPLOAD"), onSelect: () => { void duplicate(list); } },
+      ...(multi || e.isFolder ? [] : pluginFileActions(apps, e.name).map((x) => ({ label: x.label, icon: <Plug />, onSelect: () => navigate(pluginUrl(x.app, e)) }))),
       { label: "Sunting teks", icon: <FilePen />, hidden: multi || !can("UPLOAD") || !isEditableText(e), onSelect: () => setEditing(e) },
       { label: "Ganti nama", icon: <Pencil />, shortcut: "F2", hidden: multi || !can("RENAME"), onSelect: () => setDlg({ t: "rename", e }) },
       { label: `Ganti nama ${list.length} item…`, icon: <ListOrdered />, hidden: !multi || !can("RENAME"), onSelect: () => setDlg({ t: "bulk", list }) },

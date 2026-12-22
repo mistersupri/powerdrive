@@ -1,0 +1,11 @@
+{
+  "id": "word-count",
+  "name": "Hitung Kata",
+  "version": "1.0.0",
+  "description": "Contoh plugin: menghitung kata, baris, dan karakter dari file teks atau Markdown.",
+  "author": "SuperDrive",
+  "entry": "index.html",
+  "permissions": ["files.read", "user.read"],
+  "nav": { "label": "Hitung Kata" },
+  "fileActions": [{ "label": "Hitung kata", "ext": ["txt", "md", "markdown", "log", "csv"] }]
+}

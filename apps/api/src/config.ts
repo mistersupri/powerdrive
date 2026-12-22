@@ -51,6 +51,8 @@ export const config = {
     maxSourceBytes: num(env.THUMBNAIL_MAX_SOURCE_BYTES, 64 * 1024 * 1024),
     sizes: [128, 256, 512, 1024, 2048] as number[],
   },
+  /** Folder holding plugins that ship with their own files: <dir>/<id>/manifest.json plus the pages it names. */
+  pluginsDir: path.resolve(env.PLUGINS_DIR ?? path.join(dataDir, "plugins")),
   video: {
     // Browsers cannot play some videos (iPhone HEVC in Chrome on Linux, for instance). A compatible H.264 copy is made on demand, up to this source size.
     compatMaxSourceBytes: num(env.VIDEO_COMPAT_MAX_SOURCE_BYTES, 4 * 1024 * 1024 * 1024),

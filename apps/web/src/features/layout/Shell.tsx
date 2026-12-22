@@ -1,11 +1,12 @@
 import type { NotificationDto, StorageConnectionDto } from "@superdrive/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Activity, ArrowRightLeft, Bell, Check, ChevronRight, ChevronsUpDown, Clock, Columns2, FolderOpen, Images, SlidersHorizontal, HardDrive, LayoutDashboard, Link2, LogOut, Menu as MenuIcon, Moon, Search, Settings, Star, Sun, Trash2, Users, X, Globe, Zap } from "lucide-react";
+import { NotebookPen, Package, Plug, Plus, Activity, ArrowRightLeft, Bell, Check, ChevronRight, ChevronsUpDown, Clock, Columns2, FolderOpen, Images, SlidersHorizontal, HardDrive, LayoutDashboard, Link2, LogOut, Menu as MenuIcon, Moon, Search, Settings, Star, Sun, Trash2, Users, X, Globe, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Toaster } from "sonner";
 import { api, onUnauthorized, setWorkspaceId } from "@/lib/api";
 import { NameDialog } from "@/features/files/dialogs";
+import { useApps } from "@/features/apps/appsApi";
 import { DownloadHost } from "@/features/files/DownloadDialog";
 import { cn } from "@/lib/cn";
 import { timeAgo } from "@/lib/format";
@@ -100,6 +101,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/transfers" icon={ArrowRightLeft} badge={activeCount}>Transfer</NavItem>
         <NavItem to="/dual" icon={Columns2}>Salin dua panel</NavItem>
         <NavItem to="/automations" icon={Zap}>Otomasi</NavItem>
+        <AppNav />
         {isAdmin && <NavItem to="/activity" icon={Activity}>Log aktivitas</NavItem>}
         <Section>Workspace</Section>
         <NavItem to="/members" icon={Users}>Anggota</NavItem>
@@ -142,6 +144,17 @@ function MfaGate() {
   return (
     <div className="scroll-thin flex-1 overflow-y-auto p-4 sm:p-8"><div className="mx-auto max-w-2xl space-y-4"><h1 className="text-[20px] font-bold">Satu langkah lagi</h1><MfaCard forced /></div></div>
   );
+}
+
+/** Switched-on apps in the sidebar (Catatan, and plugins that declare a menu entry), then the page that manages them. */
+function AppNav() {
+  const apps = useApps().data?.apps ?? []; const { isAdmin } = useWorkspace(); const shown = apps.filter((a) => a.enabled && a.nav);
+  if (!shown.length && !isAdmin) return null;
+  return (<>
+    <Section>Aplikasi</Section>
+    {shown.map((a) => <NavItem key={a.id} to={a.route} icon={a.kind === "builtin" ? NotebookPen : Plug}>{a.name}</NavItem>)}
+    <NavItem to="/apps" icon={Package} end>{isAdmin ? "Kelola aplikasi" : "Semua aplikasi"}</NavItem>
+  </>);
 }
 
 function WorkspaceSwitcher() {

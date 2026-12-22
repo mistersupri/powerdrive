@@ -308,6 +308,14 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_automation_runs ON automation_runs(automation_id, started_at DESC);
   CREATE TABLE automation_done (automation_id TEXT NOT NULL, storage_id TEXT NOT NULL, file_id TEXT NOT NULL, done_at TEXT NOT NULL, PRIMARY KEY (automation_id, storage_id, file_id)) WITHOUT ROWID;
   `,
+  /* 15 */ `
+  -- Apps: built-in ones are switched on per workspace; plugins are installed per workspace from a manifest and run sandboxed.
+  CREATE TABLE workspace_apps (workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, app_id TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL, PRIMARY KEY (workspace_id, app_id));
+  CREATE TABLE plugins (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, plugin_key TEXT NOT NULL, manifest TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1, installed_by TEXT, created_at TEXT NOT NULL, UNIQUE (workspace_id, plugin_key)
+  );
+  `,
 ];
 
 function migrate(d: Database) {

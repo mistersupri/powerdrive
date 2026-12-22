@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hitung Kata</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; max-width: 720px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p.sub { margin: 0 0 16px; opacity: .7; font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; } input { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid #8884; background: transparent; color: inherit; }
+  button { padding: 8px 12px; border-radius: 8px; border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+  ul { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; } .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .stat { border: 1px solid #8884; border-radius: 12px; padding: 12px; } .stat b { display: block; font-size: 24px; } .err { color: #c0392b; }
+</style></head>
+<body>
+<h1>Hitung Kata</h1><p class="sub" id="who">Memuat…</p>
+<div class="row"><input id="q" placeholder="Cari file teks…" aria-label="Cari file teks"><button id="go">Cari</button></div>
+<ul id="list"></ul><div id="out"></div>
+<script>
+// A plugin talks to SuperDrive only through postMessage; the host does the work as the signed-in person and answers.
+let seq = 0; const pending = new Map();
+addEventListener("message", (e) => { const m = e.data; if (!m || m.sd !== 1 || !pending.has(m.id)) return; const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); });
+const sd = (method, params) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, { resolve, reject }); parent.postMessage({ sd: 1, id, method, params }, "*"); });
+const $ = (id) => document.getElementById(id); const show = (f) => sd("files.read", { storageId: f.storageId, fileId: f.id }).then((text) => {
+  const words = (text.trim().match(/\S+/g) || []).length;
+  $("out").innerHTML = `<h2 style="font-size:15px"></h2><div class="stats"><div class="stat"><b>${words}</b>kata</div><div class="stat"><b>${text ? text.split("\n").length : 0}</b>baris</div><div class="stat"><b>${[...text].length}</b>karakter</div></div>`;
+  $("out").querySelector("h2").textContent = f.name;
+}).catch((e) => { $("out").innerHTML = '<p class="err"></p>'; $("out").firstChild.textContent = e.message; });
+const search = async () => {
+  const r = await sd("files.search", { q: $("q").value, ext: "txt,md,markdown,log" });
+  $("list").innerHTML = ""; r.items.slice(0, 12).forEach((f) => { const li = document.createElement("li"), b = document.createElement("button"); b.textContent = f.name; b.onclick = () => show(f); li.append(b); $("list").append(li); });
+};
+$("go").onclick = search; $("q").onkeydown = (e) => e.key === "Enter" && search();
+sd("context").then((c) => { $("who").textContent = c.user ? `Halo, ${c.user.name} · ${c.workspace.name}` : c.workspace.name; if (c.file) show(c.file); else search(); });
+</script></body></html>
