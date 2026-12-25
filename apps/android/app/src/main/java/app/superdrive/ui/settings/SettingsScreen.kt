@@ -66,6 +66,7 @@ import app.superdrive.core.Api
 import app.superdrive.core.ApiException
 import app.superdrive.core.AuditEntry
 import app.superdrive.core.Me
+import app.superdrive.core.Workspace
 import app.superdrive.core.PrivateStatus
 import app.superdrive.core.auditLabel
 import app.superdrive.ui.design.Avatar
@@ -115,7 +116,7 @@ import kotlinx.serialization.json.put
 
 private enum class Sub(val title: String) {
     Hub("Pengaturan"), Profile("Profil"), Security("Keamanan"), Private("Album privat"), Backup("Cadangan foto"), BackupAlbums("Pilih album"), Automations("Otomasi"), App("Aplikasi"),
-    Appearance("Tampilan"), Storage("Penyimpanan"), Members("Anggota"), Activity("Log aktivitas"),
+    Appearance("Tampilan"), Storage("Penyimpanan"), Members("Anggota"), Activity("Log aktivitas"), Workspaces("Workspace"), Plugins("Aplikasi tambahan"),
 }
 
 private fun android.content.Context.activity(): AppCompatActivity? { var c = this; while (c is android.content.ContextWrapper) { if (c is AppCompatActivity) return c; c = c.baseContext }; return null }
@@ -123,7 +124,7 @@ private fun roleLabel(r: String) = when (r) { "OWNER" -> "Pemilik"; "ADMIN" -> "
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(api: Api, me: Me, isAdmin: Boolean, onBack: () -> Unit, onLogout: () -> Unit) {
+fun SettingsScreen(api: Api, me: Me, isAdmin: Boolean, onBack: () -> Unit, onLogout: () -> Unit, onSwitchWorkspace: (String) -> Unit = {}) {
     var sub by remember { mutableStateOf(Sub.Hub) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -132,6 +133,8 @@ fun SettingsScreen(api: Api, me: Me, isAdmin: Boolean, onBack: () -> Unit, onLog
     val role = me.workspaces.firstOrNull { it.id == me.activeWorkspaceId }?.role ?: "MEMBER"
     val back: () -> Unit = { if (sub == Sub.Hub) onBack() else sub = if (sub == Sub.BackupAlbums) Sub.Backup else Sub.Hub }
     BackHandler { back() }
+    var launch by remember { mutableStateOf<app.superdrive.ui.apps.AppLaunch?>(null) }
+    launch?.let { l -> app.superdrive.ui.apps.AppHostScreen(l, api, me, say) { launch = null }; return }
     Scaffold(
         containerColor = c.canvas, contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snack) { d -> Snackbar(d, shape = RoundedCornerShape(12.dp), containerColor = c.navy, contentColor = Color.White) } },
@@ -153,6 +156,8 @@ fun SettingsScreen(api: Api, me: Me, isAdmin: Boolean, onBack: () -> Unit, onLog
                 Sub.Appearance -> AppearancePage()
                 Sub.Storage -> StoragePage(api, say)
                 Sub.Members -> MembersPage(api, me, role, say)
+                Sub.Workspaces -> WorkspacesPage(api, me, say, onSwitchWorkspace)
+                Sub.Plugins -> app.superdrive.ui.apps.AppsPage(api, isAdmin, say) { a -> launch = app.superdrive.ui.apps.AppLaunch(a) }
                 Sub.Activity -> ActivityPage(api)
             }
         }
@@ -181,6 +186,8 @@ private fun Hub(me: Me, isAdmin: Boolean, open: (Sub) -> Unit) {
             SettingRow(Lu.Settings, "Tampilan", detail = "Terang, gelap, atau ikuti sistem", onClick = { open(Sub.Appearance) }, tone = c.warnSoft to c.warnInk)
         }
         Group("Ruang kerja", 3) {
+            SettingRow(Lu.Folder, "Workspace", detail = me.workspaces.firstOrNull { it.id == me.activeWorkspaceId }?.name ?: "Pindah atau buat workspace", onClick = { open(Sub.Workspaces) }); Divider()
+            SettingRow(Lu.Zap, "Aplikasi tambahan", detail = "Catatan, Collabora Online, plugin", onClick = { open(Sub.Plugins) }); Divider()
             SettingRow(Lu.HardDrive, "Penyimpanan", detail = "Sumber, kapasitas, hubungkan ulang", onClick = { open(Sub.Storage) }); Divider()
             SettingRow(Lu.Users, "Anggota", detail = if (isAdmin) "Undang dan atur peran" else "Anggota ruang kerja", onClick = { open(Sub.Members) })
             if (isAdmin) { Divider(); SettingRow(Lu.Clock, "Log aktivitas", detail = "Riwayat tindakan di ruang kerja", onClick = { open(Sub.Activity) }, tone = c.surface2 to c.muted) }
@@ -633,4 +640,24 @@ private fun ActivityPage(api: Api) {
         }
         if (l != null && l.size < total) SdButton("Muat lebih banyak", { page++ }, kind = BtnKind.Secondary)
     }
+}
+
+/** The workspaces this account belongs to: switch between them, or start a new one (you become its owner). */
+@Composable
+private fun WorkspacesPage(api: Api, me: Me, say: (String) -> Unit, onSwitch: (String) -> Unit) {
+    val c = MaterialTheme.sd; val scope = rememberCoroutineScope(); var naming by remember { mutableStateOf(false) }
+    Page {
+        Panel("Workspace Anda") {
+            me.workspaces.forEachIndexed { i, w ->
+                if (i > 0) Divider()
+                SettingRow(Lu.Folder, w.name, detail = roleLabel(w.role) + if (w.id == me.activeWorkspaceId) " · sedang dipakai" else "", onClick = { if (w.id != me.activeWorkspaceId) onSwitch(w.id) },
+                    trailing = { if (w.id == me.activeWorkspaceId) Icon(Lu.Check, "Aktif", tint = c.primary, modifier = Modifier.size(20.dp)) })
+            }
+        }
+        SdButton("Workspace baru", { naming = true }, icon = Lu.Plus)
+        Notice("Setiap workspace punya penyimpanan, anggota, dan file sendiri. Memindahkan workspace memuat ulang aplikasi.", c.surface2 to c.muted)
+    }
+    if (naming) app.superdrive.ui.files.NameDialog("Workspace baru", "", "Buat", { name ->
+        if (name.isNotBlank()) scope.launch { try { val w = api.post<Workspace>("/workspaces", buildJsonObject { put("name", name.trim()) }); onSwitch(w.id) } catch (e: ApiException) { say(e.message ?: "Gagal membuat workspace.") } }
+    }, { naming = false })
 }

@@ -340,6 +340,7 @@ private fun RowWithMenu(
                 app.superdrive.core.googleEditorLabel(f)?.let { lbl -> MenuRow("Buka di $lbl", Lu.Link) { setRowMenu(null); vm.openInGoogle(f) } }
                 MenuRow("Jadikan milik saya", Lu.User) { setRowMenu(null); setDialog(Dialog.Claim(f)) }
             }
+            AppFileRows(f) { setRowMenu(null) }
             MenuRow("Hapus", Lu.Trash) { setRowMenu(null); setDialog(Dialog.Delete(listOf(f))) }
         }
     }
@@ -431,9 +432,17 @@ private fun CellWithMenu(
                 app.superdrive.core.googleEditorLabel(f)?.let { lbl -> MenuRow("Buka di $lbl", Lu.Link) { setRowMenu(null); vm.openInGoogle(f) } }
                 MenuRow("Jadikan milik saya", Lu.User) { setRowMenu(null); setDialog(Dialog.Claim(f)) }
             }
+            AppFileRows(f) { setRowMenu(null) }
             MenuRow("Hapus", Lu.Trash) { setRowMenu(null); setDialog(Dialog.Delete(listOf(f))) }
         }
     }
+}
+
+/** Menu entries that switched-on apps add for this file (plugins, Collabora). */
+@Composable
+private fun AppFileRows(f: FileEntry, close: () -> Unit) {
+    val ctl = app.superdrive.ui.apps.LocalAppFiles.current ?: return
+    ctl.actionsFor(f).forEach { (label, run) -> MenuRow(label, Lu.Zap) { close(); run() } }
 }
 
 @Composable

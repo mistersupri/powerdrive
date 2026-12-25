@@ -67,3 +67,14 @@ data class RenameRule(
     /** off, prefix, suffix or replace */ val numbering: String = "off", val start: Int = 1, val pad: Int = 2,
 )
 @Serializable data class SharePage(val items: List<ShareItem> = emptyList(), val total: Int = 0)
+
+/** Built-in apps (Catatan, Collabora Online) and installed plugins, as the server lists them for this workspace. */
+@Serializable data class AppFileAction(val label: String, val ext: List<String> = emptyList())
+@Serializable data class AppInfo(
+    val id: String, val kind: String = "builtin", val name: String, val description: String = "", val enabled: Boolean = false, val route: String = "", val version: String? = null, val author: String? = null,
+    val permissions: List<String> = emptyList(), val nav: Boolean = false, val settings: Boolean = false, val config: Map<String, String>? = null, val fileActions: List<AppFileAction> = emptyList(), val src: String? = null, val hosted: Boolean = false,
+)
+@Serializable data class AppsResponse(val apps: List<AppInfo> = emptyList(), val permissions: Map<String, String> = emptyMap())
+@Serializable data class PluginManifestInfo(val id: String, val name: String, val version: String = "", val description: String? = null, val permissions: List<String> = emptyList())
+@Serializable data class AvailablePlugin(val manifest: PluginManifestInfo)
+@Serializable data class CollaboraSession(val src: String, val token: String, val expires: Long, val name: String = "", val canWrite: Boolean = false)

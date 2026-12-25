@@ -92,8 +92,18 @@ private fun Shell(session: Session, me: app.superdrive.core.Me, onLogout: () -> 
     var settings by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Pair<app.superdrive.core.FileEntry, List<app.superdrive.core.FileEntry>>?>(null) }
     var fullscreen by remember { mutableStateOf(false) } // the media viewer covers the bottom bar
+    var appLaunch by remember { mutableStateOf<app.superdrive.ui.apps.AppLaunch?>(null) }
+    var apps by remember { mutableStateOf<List<app.superdrive.core.AppInfo>>(emptyList()) }
+    // The switched-on apps, for the file menus (plugin and Collabora actions); refreshed when leaving Settings, where they are switched.
+    LaunchedEffect(me.activeWorkspaceId, settings) { if (!settings) apps = try { api.get<app.superdrive.core.AppsResponse>("/apps").apps.filter { it.enabled } } catch (_: Exception) { emptyList() } }
+    val switchWorkspace: (String) -> Unit = { id ->
+        session.workspaceId = id
+        // A clean start: every screen reloads for the new workspace.
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
+    }
 
-    if (settings) { app.superdrive.ui.settings.SettingsScreen(api, me, isAdmin = me.workspaces.firstOrNull { it.id == me.activeWorkspaceId }?.role in listOf("OWNER", "ADMIN"), onBack = { settings = false }, onLogout = onLogout); return }
+    appLaunch?.let { l -> app.superdrive.ui.apps.AppHostScreen(l, api, me, { }) { appLaunch = null }; return }
+    if (settings) { app.superdrive.ui.settings.SettingsScreen(api, me, isAdmin = me.workspaces.firstOrNull { it.id == me.activeWorkspaceId }?.role in listOf("OWNER", "ADMIN"), onBack = { settings = false }, onLogout = onLogout, onSwitchWorkspace = switchWorkspace); return }
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -118,7 +128,7 @@ private fun Shell(session: Session, me: app.superdrive.core.Me, onLogout: () -> 
                 if (i == 0) app.superdrive.ui.home.HomeScreen(home, me.user.name, onOpenFiles = { tab = 1 }, onOpenStorage = { id -> files.openStorage(id); tab = 1 }, onOpenFile = { f, list -> preview = f to list }, onOpenTransfers = { tab = 4 }, onSettings = { settings = true }, onLocate = locate)
                 else if (i == 3) app.superdrive.ui.shared.SharedScreen(shared, session.server!!, onLocate = locate)
                 else if (i == 4) app.superdrive.ui.transfers.TransfersScreen(transfers, onLocate = locate)
-                else if (i == 1) FilesScreen(files, api, imageLoader, isAdmin = me.workspaces.firstOrNull { it.id == me.activeWorkspaceId }?.role in listOf("OWNER", "ADMIN"), onLogout = onLogout, onFullscreen = { fullscreen = it })
+                else if (i == 1) androidx.compose.runtime.CompositionLocalProvider(app.superdrive.ui.apps.LocalAppFiles provides app.superdrive.ui.apps.AppFiles(apps) { appLaunch = it }) { FilesScreen(files, api, imageLoader, isAdmin = me.workspaces.firstOrNull { it.id == me.activeWorkspaceId }?.role in listOf("OWNER", "ADMIN"), onLogout = onLogout, onFullscreen = { fullscreen = it }) }
                 else if (i == 2) MediaScreen(media, api, imageLoader, me.user.id, onFullscreen = { fullscreen = it })
             }
         }
