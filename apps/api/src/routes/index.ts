@@ -12,6 +12,7 @@ import { trashRoutes } from "./trash.ts";
 import { albumRoutes } from "./albums.ts";
 import { automationRoutes } from "./automations.ts";
 import { pluginFileRoutes, pluginRoutes } from "./plugins.ts";
+import { collaboraRoutes, wopiRoutes } from "./collabora.ts";
 
 export async function registerRoutes(app: FastifyInstance) {
   await app.register(authRoutes, { prefix: "/auth" });
@@ -26,6 +27,8 @@ export async function registerRoutes(app: FastifyInstance) {
   await app.register(automationRoutes);
   await app.register(pluginRoutes);
   await app.register(pluginFileRoutes);
+  await app.register(collaboraRoutes);
+  await app.register(wopiRoutes, { prefix: "/wopi" });
   await app.register(publicRoutes, { prefix: "/public" });
   await app.register(directShareRoutes, { prefix: "/shared" });
   await app.register(adminRoutes);

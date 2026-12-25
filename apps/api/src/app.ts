@@ -91,6 +91,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     reply.header("x-content-type-options", "nosniff");
     reply.header("referrer-policy", "same-origin");
     if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
+    // WOPI calls come from Collabora's server, authenticated by an access token in the URL and never by a cookie, so there is nothing a cross-site page could ride on.
+    if (req.url.startsWith("/api/v1/wopi/")) return;
     // CSRF: browsers always send Origin on cross-site writes. Cookie is SameSite=Lax as a second layer.
     const origin = req.headers.origin;
     if (origin) {

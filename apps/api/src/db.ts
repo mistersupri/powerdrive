@@ -316,6 +316,7 @@ const MIGRATIONS: string[] = [
     enabled INTEGER NOT NULL DEFAULT 1, installed_by TEXT, created_at TEXT NOT NULL, UNIQUE (workspace_id, plugin_key)
   );
   `,
+  /* 16 */ `ALTER TABLE workspace_apps ADD COLUMN config TEXT;`,
 ];
 
 function migrate(d: Database) {

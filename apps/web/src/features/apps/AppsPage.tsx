@@ -7,7 +7,7 @@ import { useWorkspace } from "@/features/auth/useAuth";
 import { PageHeader } from "@/features/layout/Shell";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
-import { Switch } from "@/ui/Field";
+import { Input, Switch } from "@/ui/Field";
 import { Badge, Card, EmptyState, Skeleton } from "@/ui/misc";
 import { useApps, type AppInfo } from "./appsApi";
 
@@ -20,6 +20,20 @@ const EXAMPLE = `{
   "permissions": ["user.read"],
   "nav": { "label": "Alat Saya" }
 }`;
+
+/** The settings of a built-in app that has any (today: the address of the Collabora Online server). */
+function CollaboraSettings({ app, onSaved }: { app: AppInfo; onSaved: () => void }) {
+  const [url, setUrl] = useState(app.config?.url ?? "");
+  const save = useMutation({ mutationFn: () => api("/apps/collabora/config", { method: "PUT", body: { url } }), onSuccess: () => { toast.success("Alamat server disimpan"); onSaved(); }, onError: (e) => toast.error((e as Error).message) });
+  return (
+    <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <div className="min-w-0 flex-1 basis-64"><label className="mb-1 block text-[12px] font-medium text-muted" htmlFor="collabora-url">Alamat server Collabora Online</label>
+        <Input id="collabora-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://office.contoh.id" inputMode="url" /></div>
+      <Button type="submit" loading={save.isPending}>Simpan</Button>
+      <p className="basis-full text-[12px] text-faint">Server Collabora harus bisa memanggil alamat SuperDrive ({location.origin}) dan mengizinkannya menanam editor (<code className="font-mono">frame_ancestors</code> dan WOPI host). Lihat docs/COLLABORA.md.</p>
+    </form>
+  );
+}
 
 /** Admins switch built-in apps on and off, and install or remove plugins. Everyone else only sees what is on. */
 export default function AppsPage() {
@@ -46,6 +60,7 @@ export default function AppsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><h2 className="text-[14px] font-semibold">{a.name}</h2>{a.kind === "plugin" ? <Badge tone="neutral">Plugin{a.version ? ` v${a.version}` : ""}</Badge> : <Badge tone="ok">Bawaan</Badge>}</div>
                   <p className="mt-0.5 text-[13px] text-muted">{a.description || "Tanpa deskripsi."}</p>
+                  {isAdmin && a.settings && a.id === "collabora" && <CollaboraSettings app={a} onSaved={done} />}
                   {a.kind === "plugin" && <p className="mt-1 text-[12px] text-faint">{a.permissions?.length ? `Izin: ${a.permissions.map((p) => perms[p] ?? p).join("; ")}` : "Tanpa izin khusus."}{a.author ? ` · ${a.author}` : ""}</p>}
                 </div>
                 {isAdmin ? <div className="flex items-center gap-2">

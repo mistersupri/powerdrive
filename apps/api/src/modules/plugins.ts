@@ -23,7 +23,9 @@ export const PERMISSIONS = {
 export type PluginPermission = keyof typeof PERMISSIONS;
 
 export const BUILTIN_APPS = [
-  { id: "notes", name: "Catatan", description: "Semua catatan Markdown dan teks di workspace dalam satu tempat: cari, buat, dan sunting.", icon: "notebook", route: "/apps/notes" },
+  { id: "notes", name: "Catatan", description: "Semua catatan Markdown dan teks di workspace dalam satu tempat: cari, buat, dan sunting.", icon: "notebook", route: "/apps/notes", nav: true },
+  { id: "collabora", name: "Collabora Online", description: "Sunting dokumen Word, Excel, PowerPoint, dan OpenDocument bersama-sama langsung di browser. Perlu server Collabora Online (CODE) milik Anda.", icon: "file-text", route: "/apps/collabora", nav: false, settings: true,
+    fileActions: [{ label: "Sunting di Collabora", ext: ["docx", "doc", "odt", "rtf", "xlsx", "xls", "ods", "csv", "pptx", "ppt", "odp"] }] },
 ] as const;
 
 const key = z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, "ID plugin: huruf kecil, angka, dan tanda hubung (3–40 karakter).");
@@ -41,7 +43,7 @@ export type PluginManifest = z.infer<typeof manifestSchema>;
 
 export interface AppDto {
   id: string; kind: "builtin" | "plugin"; name: string; description: string; enabled: boolean; icon?: string; route: string; version?: string; author?: string;
-  permissions?: PluginPermission[]; nav?: boolean; fileActions?: { label: string; ext: string[] }[]; src?: string; hosted?: boolean;
+  permissions?: PluginPermission[]; nav?: boolean; /** Built-in apps with settings: the saved values (admins only). */ config?: Record<string, string>; settings?: boolean; fileActions?: { label: string; ext: string[] }[]; src?: string; hosted?: boolean;
 }
 
 const isAdmin = (ctx: AuthCtx) => ctx.role === "OWNER" || ctx.role === "ADMIN";
@@ -51,10 +53,19 @@ const requireAdmin = (ctx: AuthCtx) => { if (!isAdmin(ctx)) throw forbidden("Han
 export const hostedDir = (k: string) => path.join(config.pluginsDir, k);
 const srcOf = (m: PluginManifest) => (/^https:/i.test(m.entry) ? m.entry : `/api/v1/plugin-files/${m.id}/${m.entry}`);
 
+export const appConfig = (ws: string, id: string): Record<string, string> => { try { return JSON.parse(db.get<{ config: string | null }>("SELECT config FROM workspace_apps WHERE workspace_id = ? AND app_id = ?", ws, id)?.config ?? "{}"); } catch { return {}; } };
+export const appEnabled = (ws: string, id: string) => builtinEnabled(ws, id);
+export function setAppConfig(ctx: AuthCtx, appId: string, config: Record<string, string>) {
+  requireAdmin(ctx);
+  if (!BUILTIN_APPS.some((a) => a.id === appId && "settings" in a)) throw notFound("Aplikasi ini tidak punya pengaturan.");
+  db.run("INSERT INTO workspace_apps(workspace_id,app_id,enabled,updated_at,config) VALUES (?,?,0,?,?) ON CONFLICT(workspace_id,app_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at", ctx.workspaceId, appId, now(), JSON.stringify(config));
+  audit({ workspaceId: ctx.workspaceId, userId: ctx.userId, action: "app.configure", resourceType: "app", resourceId: appId, ip: ctx.ip });
+}
 const builtinEnabled = (ws: string, id: string) => (db.get<{ enabled: number }>("SELECT enabled FROM workspace_apps WHERE workspace_id = ? AND app_id = ?", ws, id)?.enabled ?? 0) === 1;
 
 export function listApps(ctx: AuthCtx): AppDto[] {
-  const out: AppDto[] = BUILTIN_APPS.map((a) => ({ id: a.id, kind: "builtin", name: a.name, description: a.description, enabled: builtinEnabled(ctx.workspaceId, a.id), icon: a.icon, route: a.route, nav: true }));
+  const out: AppDto[] = BUILTIN_APPS.map((a) => ({ id: a.id, kind: "builtin", name: a.name, description: a.description, enabled: builtinEnabled(ctx.workspaceId, a.id), icon: a.icon, route: a.route, nav: a.nav,
+    settings: "settings" in a, fileActions: "fileActions" in a ? a.fileActions.map((x) => ({ label: x.label, ext: [...x.ext] })) : undefined, config: isAdmin(ctx) ? appConfig(ctx.workspaceId, a.id) : undefined }));
   for (const r of db.all<any>("SELECT * FROM plugins WHERE workspace_id = ? ORDER BY created_at", ctx.workspaceId)) {
     const m = JSON.parse(r.manifest) as PluginManifest;
     out.push({ id: `plugin:${m.id}`, kind: "plugin", name: m.name, description: m.description ?? "", enabled: !!r.enabled, route: `/apps/plugin/${m.id}`, version: m.version, author: m.author, permissions: m.permissions, nav: !!m.nav,
