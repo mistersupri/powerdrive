@@ -1,3 +1,4 @@
+import { builtinTheme } from "@superdrive/shared";
 import { z } from "zod";
 import { config } from "../config.ts";
 import { db, now } from "../db.ts";
@@ -11,7 +12,7 @@ export interface AppSettings {
   retention: { trashDays: number; auditDays: number; transferHistoryDays: number };
   security: { mfa: "off" | "admins" | "everyone"; idleTimeoutMinutes: number; sessionDays: number; googleLogin: boolean; googleDomains: string };
   email: { enabled: boolean; host: string; port: number; secure: boolean; user: string; passwordSealed: string | null; fromName: string; fromAddress: string };
-  brand: { appName: string; color: string; defaultTheme: "light" | "dark" | "system"; loginMessage: string; iconVersion: number };
+  brand: { appName: string; color: string; defaultTheme: "light" | "dark" | "system"; themeId: string; loginMessage: string; iconVersion: number };
 }
 
 export const defaults = (): AppSettings => ({
@@ -20,7 +21,7 @@ export const defaults = (): AppSettings => ({
   retention: { trashDays: config.trashRetentionDays, auditDays: 0, transferHistoryDays: 0 },
   security: { mfa: "off", idleTimeoutMinutes: 0, sessionDays: config.sessionTtlDays, googleLogin: true, googleDomains: "" },
   email: { enabled: false, host: "", port: 587, secure: false, user: "", passwordSealed: null, fromName: "SuperDrive", fromAddress: "" },
-  brand: { appName: "SuperDrive", color: "#1769e8", defaultTheme: "light", loginMessage: "", iconVersion: 0 },
+  brand: { appName: "SuperDrive", color: "#1769e8", defaultTheme: "light", themeId: "", loginMessage: "", iconVersion: 0 },
 });
 
 let cache: AppSettings | null = null;
@@ -51,7 +52,7 @@ export const patchSchema = z.object({
   retention: z.object({ trashDays: int(1, 3650), auditDays: int(0, 3650), transferHistoryDays: int(0, 3650) }).partial(),
   security: z.object({ mfa: z.enum(["off", "admins", "everyone"]), idleTimeoutMinutes: int(0, 10_080), sessionDays: int(1, 365), googleLogin: z.boolean(), googleDomains: z.string().max(500).regex(/^[a-z0-9.,\s-]*$/i, "Domain hanya boleh berisi huruf, angka, titik, dan tanda hubung.") }).partial(),
   email: z.object({ enabled: z.boolean(), host: z.string().max(200), port: int(1, 65535), secure: z.boolean(), user: z.string().max(200), password: z.string().max(500).nullable(), fromName: z.string().max(80), fromAddress: z.string().max(200) }).partial(),
-  brand: z.object({ appName: z.string().trim().min(1).max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Warna harus berformat #RRGGBB."), defaultTheme: z.enum(["light", "dark", "system"]), loginMessage: z.string().max(300) }).partial(),
+  brand: z.object({ appName: z.string().trim().min(1).max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Warna harus berformat #RRGGBB."), defaultTheme: z.enum(["light", "dark", "system"]), themeId: z.string().max(40).refine((v) => v === "" || !!builtinTheme(v), "Tema bawaan tidak dikenal."), loginMessage: z.string().max(300) }).partial(),
 }).partial().strict();
 
 export function updateSettings(patch: unknown): AppSettings {
@@ -71,5 +72,5 @@ export const smtpPassword = (s: AppSettings) => (s.email.passwordSealed ? open<s
 export function settingsDto(s = getSettings()) { const { passwordSealed, ...email } = s.email; return { ...s, email: { ...email, hasPassword: !!passwordSealed }, googleInfo: { configured: !!config.oauth.google.clientId && !!config.oauth.google.clientSecret, redirectUri: config.oauth.googleLogin.redirectUri } }; }
 /** What anyone may see before signing in. */
 export function publicBranding(s = getSettings()) {
-  return { appName: s.brand.appName, color: s.brand.color, defaultTheme: s.brand.defaultTheme, loginMessage: s.brand.loginMessage, iconUrl: s.brand.iconVersion ? `/api/v1/branding/icon/192?v=${s.brand.iconVersion}` : null, registration: s.registration.mode, google: !!config.oauth.google.clientId && !!config.oauth.google.clientSecret && s.security.googleLogin };
+  return { appName: s.brand.appName, color: s.brand.color, defaultTheme: s.brand.defaultTheme, themeId: s.brand.themeId ?? "", loginMessage: s.brand.loginMessage, iconUrl: s.brand.iconVersion ? `/api/v1/branding/icon/192?v=${s.brand.iconVersion}` : null, registration: s.registration.mode, google: !!config.oauth.google.clientId && !!config.oauth.google.clientSecret && s.security.googleLogin };
 }

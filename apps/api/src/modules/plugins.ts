@@ -26,6 +26,9 @@ export const BUILTIN_APPS = [
   { id: "notes", name: "Catatan", description: "Semua catatan Markdown dan teks di workspace dalam satu tempat: cari, buat, dan sunting.", icon: "notebook", route: "/apps/notes", nav: true },
   { id: "collabora", name: "Collabora Online", description: "Sunting dokumen Word, Excel, PowerPoint, dan OpenDocument bersama-sama langsung di browser. Perlu server Collabora Online (CODE) milik Anda.", icon: "file-text", route: "/apps/collabora", nav: false, settings: true,
     fileActions: [{ label: "Sunting di Collabora", ext: ["docx", "doc", "odt", "rtf", "xlsx", "xls", "ods", "csv", "pptx", "ppt", "odp"] }] },
+  { id: "converter", name: "Konverter", description: "Ubah format gambar (PNG, JPG, WebP, AVIF), video (MP4, WebM, GIF), audio (MP3, M4A, WAV), dan dokumen ke PDF. File asli tidak berubah; hasilnya dibuat di sebelahnya.", icon: "repeat", route: "/apps/converter", nav: true,
+    fileActions: [{ label: "Konversi…", ext: ["jpg", "jpeg", "png", "webp", "avif", "gif", "tif", "tiff", "svg", "heic", "heif", "mp4", "mov", "mkv", "avi", "webm", "m4v", "wmv", "flv", "3gp", "mpg", "mpeg", "ts", "mts", "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "wma", "docx", "doc", "odt", "rtf", "xlsx", "xls", "ods", "pptx", "ppt", "odp"] }] },
+  { id: "microsite", name: "Microsite", description: "Terbitkan folder foto dan video sebagai halaman portofolio publik dengan alamat sendiri, tema pilihan, dan tampilan galeri.", icon: "globe", route: "/apps/microsite", nav: true },
 ] as const;
 
 const key = z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, "ID plugin: huruf kecil, angka, dan tanda hubung (3–40 karakter).");

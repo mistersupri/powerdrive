@@ -13,6 +13,9 @@ import { albumRoutes } from "./albums.ts";
 import { automationRoutes } from "./automations.ts";
 import { pluginFileRoutes, pluginRoutes } from "./plugins.ts";
 import { collaboraRoutes, wopiRoutes } from "./collabora.ts";
+import { themeRoutes } from "./themes.ts";
+import { converterRoutes } from "./converter.ts";
+import { micrositeRoutes, sitePublicRoutes } from "./microsites.ts";
 
 export async function registerRoutes(app: FastifyInstance) {
   await app.register(authRoutes, { prefix: "/auth" });
@@ -26,6 +29,10 @@ export async function registerRoutes(app: FastifyInstance) {
   await app.register(albumRoutes);
   await app.register(automationRoutes);
   await app.register(pluginRoutes);
+  await app.register(themeRoutes);
+  await app.register(converterRoutes);
+  await app.register(micrositeRoutes);
+  await app.register(sitePublicRoutes, { prefix: "/public/sites" });
   await app.register(pluginFileRoutes);
   await app.register(collaboraRoutes);
   await app.register(wopiRoutes, { prefix: "/wopi" });

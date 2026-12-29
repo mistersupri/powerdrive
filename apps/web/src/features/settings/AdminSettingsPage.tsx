@@ -1,3 +1,4 @@
+import { BUILTIN_THEMES } from "@superdrive/shared";
 import { isAndroidApp } from "@/lib/platform";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +21,7 @@ interface S {
   retention: { trashDays: number; auditDays: number; transferHistoryDays: number };
   security: { mfa: "off" | "admins" | "everyone"; idleTimeoutMinutes: number; sessionDays: number; googleLogin: boolean; googleDomains: string };
   email: { enabled: boolean; host: string; port: number; secure: boolean; user: string; hasPassword: boolean; fromName: string; fromAddress: string };
-  brand: { appName: string; color: string; defaultTheme: "light" | "dark" | "system"; loginMessage: string; iconVersion: number };
+  brand: { appName: string; color: string; defaultTheme: "light" | "dark" | "system"; themeId: string; loginMessage: string; iconVersion: number };
   googleInfo?: { configured: boolean; redirectUri: string };
 }
 
@@ -84,7 +85,7 @@ export function AdminSettings({ part }: { part: "system" | "website" }) {
           <Section id="brand" title="Tampilan dan merek" description="Nama, warna utama, dan ikon aplikasi. Dipakai di halaman masuk, sidebar, tab browser, dan saat aplikasi dipasang di ponsel." saving={save.isPending} dirty={dirty("brand")} disabled={!colorOk} onSave={() => run("brand")}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Nama aplikasi">{(id) => <Input id={id} maxLength={40} value={d.brand.appName} onChange={(e) => upd("brand", { appName: e.target.value })} />}</Field>
-              <Field label="Tema bawaan" hint="Untuk pengguna yang belum memilih sendiri.">{(id) => <Select id={id} value={d.brand.defaultTheme} onChange={(e) => upd("brand", { defaultTheme: e.target.value as S["brand"]["defaultTheme"] })}><option value="light">Terang</option><option value="dark">Gelap</option><option value="system">Ikuti perangkat</option></Select>}</Field>
+              <Field label="Tema bawaan" hint="Untuk pengguna yang belum memilih sendiri.">{(id) => <Select id={id} value={d.brand.themeId || `mode:${d.brand.defaultTheme}`} onChange={(e) => { const v = e.target.value; if (v.startsWith("mode:")) upd("brand", { themeId: "", defaultTheme: v.slice(5) as S["brand"]["defaultTheme"] }); else upd("brand", { themeId: v }); }}><optgroup label="Mode"><option value="mode:light">Terang</option><option value="mode:dark">Gelap</option><option value="mode:system">Ikuti perangkat</option></optgroup><optgroup label="Tema">{BUILTIN_THEMES.filter((t) => t.id !== "light" && t.id !== "dark").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup></Select>}</Field>
             </div>
             <Field label="Warna utama" hint={colorOk ? `Kontras dengan teks putih ${ratio.toFixed(1)}:1. Cukup terbaca.` : "Warna terlalu terang: teks putih di atasnya sulit dibaca (butuh minimal 4,5:1)."}>{(id) => (
               <div className="flex flex-wrap items-center gap-3">

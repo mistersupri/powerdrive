@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
+import { asApplied, applyTheme, paintTheme, savedThemeId, followSystem } from "@/features/layout/theme";
+import type { ThemeRow } from "@/features/settings/themeApi";
 
-export interface Branding { appName: string; color: string; defaultTheme: "light" | "dark" | "system"; loginMessage: string; iconUrl: string | null; registration: "open" | "invite" | "closed"; google: boolean }
+export interface Branding { appName: string; color: string; defaultTheme: "light" | "dark" | "system"; themeId?: string; loginMessage: string; iconUrl: string | null; registration: "open" | "invite" | "closed"; google: boolean }
 export const DEFAULT_BRANDING: Branding = { appName: "SuperDrive", color: "#1769e8", defaultTheme: "light", loginMessage: "", iconUrl: null, registration: "open", google: false };
 
 export const useBranding = () => useQuery({ queryKey: ["branding"], queryFn: () => api<Branding>("/branding"), staleTime: 5 * 60_000, retry: 1 });
@@ -33,12 +35,26 @@ export function applyBranding(b: Branding) {
   if (b.iconUrl) { const i = link("icon"); i.type = "image/png"; i.href = b.iconUrl.replace("/192", "/32"); link("apple-touch-icon").href = b.iconUrl; }
   let m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'); if (!m) { m = document.createElement("meta"); m.name = "theme-color"; document.head.appendChild(m); } m.content = b.color;
   // First visit only: follow the admin's default theme until the person picks their own.
-  try { if (!localStorage.getItem("sd-theme")) document.documentElement.classList.toggle("dark", b.defaultTheme === "dark" || (b.defaultTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)); } catch { /* ignore */ }
+  try {
+    if (!localStorage.getItem("sd-theme")) {
+      const d = b.themeId ? asApplied(b.themeId) : null;
+      if (d) paintTheme(d); // not remembered: it keeps following the admin's choice
+      else document.documentElement.classList.toggle("dark", b.defaultTheme === "dark" || (b.defaultTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
+    }
+  } catch { /* ignore */ }
 }
 
 /** Mounted once at the root: fetches the public branding and applies it. */
 export function BrandingApplier() {
   const q = useBranding();
   useEffect(() => { if (q.data) applyBranding(q.data); }, [q.data]);
+  // A custom theme is kept on the server: once it is known, repaint from the current version (edited on another device, or deleted).
+  const id = savedThemeId(); const custom = !!id && !asApplied(id);
+  const themes = useQuery({ queryKey: ["themes"], queryFn: () => api<{ themes: ThemeRow[] }>("/themes"), enabled: custom, retry: false, staleTime: 60_000 });
+  useEffect(() => {
+    if (!custom || !themes.data || !id) return;
+    const t = themes.data.themes.find((x) => x.id === id);
+    if (t) applyTheme({ id: t.id, base: t.base, colors: t.colors }); else followSystem();
+  }, [custom, themes.data, id]);
   return null;
 }

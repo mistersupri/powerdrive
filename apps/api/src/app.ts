@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
+import { siteHead } from "./modules/microsites.ts";
 import { ZodError } from "zod";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
@@ -134,6 +135,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     } });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith("/api/")) return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Endpoint tidak ditemukan." } });
+      const site = /^\/p\/([a-z0-9-]{3,40})\/?(?:\?.*)?$/i.exec(req.url);
+      const head = site ? siteHead(site[1]!, fs.readFileSync(path.join(dist, "index.html"), "utf8")) : null;
+      if (head) return reply.header("cache-control", "no-cache").header("x-frame-options", "DENY").type("text/html").send(head);
       return reply.header("cache-control", "no-cache").header("x-frame-options", "DENY").type("text/html").send(fs.createReadStream(path.join(dist, "index.html")));
     });
   }

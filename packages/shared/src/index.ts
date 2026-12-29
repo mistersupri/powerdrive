@@ -313,3 +313,4 @@ export function parseFolderList(text: string): { nodes: FolderNode[]; count: num
   return { nodes: roots, count, errors };
 }
 export * from "./markdown.ts";
+export * from "./theme.ts";

@@ -317,6 +317,21 @@ const MIGRATIONS: string[] = [
   );
   `,
   /* 16 */ `ALTER TABLE workspace_apps ADD COLUMN config TEXT;`,
+  /* 17 */ `
+  -- Custom colour themes (personal, or shared with the workspace by an admin) and microsites (a folder published as a public portfolio page).
+  CREATE TABLE themes (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, user_id TEXT NOT NULL, shared INTEGER NOT NULL DEFAULT 0,
+    name TEXT NOT NULL, base TEXT NOT NULL, colors TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_themes_ws ON themes(workspace_id, shared);
+  CREATE TABLE microsites (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE, slug TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    title TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', storage_id TEXT NOT NULL, folder_id TEXT NOT NULL, folder_name TEXT NOT NULL DEFAULT '',
+    theme TEXT NOT NULL DEFAULT 'dark', layout TEXT NOT NULL DEFAULT 'grid', sort TEXT NOT NULL DEFAULT 'name', allow_download INTEGER NOT NULL DEFAULT 0,
+    published INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_microsites_ws ON microsites(workspace_id);
+  `,
 ];
 
 function migrate(d: Database) {

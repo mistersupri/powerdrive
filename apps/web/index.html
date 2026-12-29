@@ -10,7 +10,14 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231769E8'/%3E%3Cpath d='M8 21.5V13l8-4 8 4v8.5l-8 3z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <script>
       // Apply the saved theme before first paint to avoid a flash.
-      try { var t = localStorage.getItem("sd-theme"); if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); } catch (e) {}
+      try {
+        var t = localStorage.getItem("sd-theme"), c = localStorage.getItem("sd-theme-css"), j = c && JSON.parse(c);
+        if (j && j.id === t) { // a built-in or custom colour theme: its stylesheet was saved when it was chosen
+          if (j.base === "dark") document.documentElement.classList.add("dark");
+          document.documentElement.dataset.theme = j.id;
+          var st = document.createElement("style"); st.id = "sd-theme-vars"; st.textContent = j.css; document.head.appendChild(st);
+        } else if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+      } catch (e) {}
     </script>
   </head>
   <body>

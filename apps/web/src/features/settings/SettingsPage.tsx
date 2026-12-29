@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Monitor, Moon, Smartphone, Sun } from "lucide-react";
+import { ChevronRight, Smartphone } from "lucide-react";
 import { Link } from "react-router";
 import { inAndroidApp } from "./AndroidSettings";
 import { useEffect, useState } from "react";
@@ -8,7 +8,7 @@ import { api, getWorkspaceId } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/features/auth/useAuth";
 import { PageHeader } from "@/features/layout/Shell";
-import { setTheme, useTheme } from "@/features/layout/theme";
+import { ThemePicker } from "./ThemePicker";
 import { Button } from "@/ui/Button";
 import { Field, Input } from "@/ui/Field";
 import { Card } from "@/ui/misc";
@@ -27,7 +27,7 @@ function AppSettingsLink() {
 }
 
 export default function SettingsPage() {
-  const { user, workspace, isAdmin } = useWorkspace(); const { theme } = useTheme(); const qc = useQueryClient();
+  const { user, workspace, isAdmin } = useWorkspace(); const qc = useQueryClient();
   const [cur, setCur] = useState(""); const [next, setNext] = useState(""); const [busy, setBusy] = useState(false);
   const [wsName, setWsName] = useState(workspace?.name ?? "");
   const [name, setName] = useState(user?.name ?? ""); const [saving, setSaving] = useState(false);
@@ -44,11 +44,7 @@ export default function SettingsPage() {
                 <Field label="Email" hint="Email dipakai untuk masuk, jadi tidak bisa diubah di sini.">{(id) => <Input id={id} readOnly value={user?.email ?? ""} />}</Field>
               </div>
               <Button type="submit" variant="primary" loading={saving} disabled={!name.trim() || name.trim() === (user?.name ?? "")}>Simpan profil</Button></form></Card>
-          <Card className="p-6"><h2 className="mb-3 text-[15px] font-semibold">Tampilan</h2>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tema">
-              {([["light", Sun, "Terang"], ["dark", Moon, "Gelap"]] as const).map(([v, I, l]) => (<button key={v} role="radio" aria-checked={theme === v} onClick={() => setTheme(v)} className={cn("flex flex-col items-center gap-2 rounded-xl border p-4 text-[13px] font-medium transition-colors", theme === v ? "border-primary bg-primary-soft text-primary-ink" : "border-line hover:bg-surface-2")}><I className="size-5" aria-hidden />{l}</button>))}
-              <button role="radio" aria-checked="false" onClick={() => { try { localStorage.removeItem("sd-theme"); } catch { /* ignore */ } setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); try { localStorage.removeItem("sd-theme"); } catch { /* ignore */ } }} className="flex flex-col items-center gap-2 rounded-xl border border-line p-4 text-[13px] font-medium hover:bg-surface-2"><Monitor className="size-5" aria-hidden />Ikuti sistem</button>
-            </div></Card>
+          <Card className="p-6"><h2 className="mb-1 text-[15px] font-semibold">Tampilan</h2><p className="mb-4 text-[13px] text-muted">Pilih tema bawaan atau buat sendiri. Tema pribadi tersimpan di akun Anda dan ikut ke perangkat lain.</p><ThemePicker /></Card>
           <AppSettingsLink />
           <MfaCard />
           <Card className="p-6"><h2 className="mb-3 text-[15px] font-semibold">Ubah kata sandi</h2>
