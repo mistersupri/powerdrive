@@ -1,6 +1,6 @@
 import type { NotificationDto, StorageConnectionDto } from "@superdrive/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { NotebookPen, Package, Plug, Plus, Activity, ArrowRightLeft, Bell, Check, ChevronRight, ChevronsUpDown, Clock, Columns2, FolderOpen, Images, SlidersHorizontal, HardDrive, LayoutDashboard, Link2, LogOut, Menu as MenuIcon, Moon, Search, Settings, Star, Sun, Trash2, Users, X, Globe, Zap } from "lucide-react";
+import { Repeat, NotebookPen, Package, Plug, Plus, Activity, ArrowRightLeft, Bell, Check, ChevronRight, ChevronsUpDown, Clock, Columns2, FolderOpen, Images, SlidersHorizontal, HardDrive, LayoutDashboard, Link2, LogOut, Menu as MenuIcon, Moon, Search, Settings, Star, Sun, Trash2, Users, X, Globe, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Toaster } from "sonner";
@@ -152,7 +152,7 @@ function AppNav() {
   if (!shown.length && !isAdmin) return null;
   return (<>
     <Section>Aplikasi</Section>
-    {shown.map((a) => <NavItem key={a.id} to={a.route} icon={a.kind === "builtin" ? NotebookPen : Plug}>{a.name}</NavItem>)}
+    {shown.map((a) => <NavItem key={a.id} to={a.route} icon={a.kind === "builtin" ? ({ repeat: Repeat, globe: Globe } as Record<string, typeof NotebookPen>)[a.icon ?? ""] ?? NotebookPen : Plug}>{a.name}</NavItem>)}
     <NavItem to="/apps" icon={Package} end>{isAdmin ? "Kelola aplikasi" : "Semua aplikasi"}</NavItem>
   </>);
 }

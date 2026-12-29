@@ -6,10 +6,10 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/features/auth/useAuth";
-import { applyTheme, followSystem, paintTheme, savedThemeId, useTheme } from "@/features/layout/theme";
+import { applyTheme, followSystem, paintTheme, savedThemeId, snapshotTheme, useTheme } from "@/features/layout/theme";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
-import { Field, Input, Switch } from "@/ui/Field";
+import { Field, Input, SwitchRow } from "@/ui/Field";
 import type { ThemeRow } from "./themeApi";
 
 const FIELDS: { key: keyof ThemeColors; label: string; hint: string }[] = [
@@ -94,15 +94,8 @@ function ThemeEditor({ theme, isAdmin, onClose, onSaved }: { theme: ThemeRow | n
   const [name, setName] = useState(theme?.name ?? ""); const [base, setBase] = useState<ThemeBase>(theme?.base ?? start.base);
   const [colors, setColors] = useState<ThemeColors>(theme?.colors ?? start.colors); const [shared, setShared] = useState(theme?.shared ?? false);
   const [json, setJson] = useState<string | null>(null);
-  // What the page looks like now, to put back if the editor is closed without saving.
-  const snap = useMemo(() => { const r = document.documentElement; return { dark: r.classList.contains("dark"), tid: r.dataset.theme, css: document.getElementById("sd-theme-vars")?.textContent ?? null }; }, []);
+  const restore = useMemo(() => snapshotTheme(), []); // what the page looks like now, to put back if the editor is closed without saving
   useEffect(() => { paintTheme({ id: "preview", base, colors }); }, [base, colors]);
-  const restore = () => {
-    const r = document.documentElement; r.classList.toggle("dark", snap.dark); document.getElementById("sd-theme-vars")?.remove();
-    if (snap.tid) r.dataset.theme = snap.tid; else delete r.dataset.theme;
-    if (snap.css) { const st = document.createElement("style"); st.id = "sd-theme-vars"; st.textContent = snap.css; document.head.appendChild(st); }
-    window.dispatchEvent(new Event("sd-theme"));
-  };
   const v = themeVars(base, colors);
   const result = cleanThemeInput({ name, base, colors });
   const save = useMutation({
@@ -135,7 +128,7 @@ function ThemeEditor({ theme, isAdmin, onClose, onSaved }: { theme: ThemeRow | n
           ))}
         </div>
         <p className="text-[12px] text-muted">Kontras teks pada latar: <b className="text-ink">{contrast(v["--ink"]!, v["--surface"]!).toFixed(1)}:1</b> · teks putih pada tombol: <b className="text-ink">{contrast("#ffffff", v["--primary"]!).toFixed(1)}:1</b></p>
-        {isAdmin && <Switch checked={shared} onChange={setShared} label="Bagikan ke seluruh workspace (semua anggota dapat memakainya)" />}
+        {isAdmin && <SwitchRow checked={shared} onChange={setShared} label="Bagikan ke seluruh workspace (semua anggota dapat memakainya)" />}
         <div>
           <button className="text-[12px] font-medium text-primary-ink hover:underline" onClick={() => setJson(json === null ? JSON.stringify({ name, base, colors }, null, 2) : null)}>{json === null ? "Salin atau tempel JSON…" : "Sembunyikan JSON"}</button>
           {json !== null && (

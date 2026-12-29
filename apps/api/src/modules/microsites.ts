@@ -4,7 +4,7 @@ import { badRequest, conflict, forbidden, notFound } from "../lib/errors.ts";
 import { config } from "../config.ts";
 import { db, now } from "../db.ts";
 import { newId } from "../lib/crypto.ts";
-import { decodeId, encodeId, type RemoteFile } from "../providers/types.ts";
+import { decodeId, encodeId, ROOT, type RemoteFile } from "../providers/types.ts";
 import { appEnabled } from "./plugins.ts";
 import { requireStorage, type AuthCtx } from "./permissions.ts";
 import { getSettings } from "./settings.ts";
@@ -49,6 +49,7 @@ const owned = (ctx: AuthCtx, id: string) => {
 };
 async function checkTarget(ctx: AuthCtx, v: SiteInput) {
   const row = requireStorage(ctx, v.storageId, "SHARE"); const p = providerFor(row);
+  if (decodeId(v.folderId) === ROOT) throw badRequest("Pilih sebuah folder khusus, bukan seluruh penyimpanan. Isi folder yang dipilih akan terlihat publik.");
   let f: RemoteFile; try { f = await p.stat(decodeId(v.folderId)); } catch (e) { return mapProviderError(e, v.storageId); }
   if (!f.isFolder) throw badRequest("Pilih sebuah folder.");
   if (!themeById(ctx.workspaceId, v.theme)) throw badRequest("Tema tidak ditemukan.");

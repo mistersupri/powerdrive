@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { NotebookPen, Package, Plug, ShieldAlert, Trash2 } from "lucide-react";
+import { Globe, NotebookPen, Package, Plug, Repeat, ShieldAlert, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -56,7 +56,7 @@ export default function AppsPage() {
           <Card className="divide-y divide-line">
             {apps.data.apps.map((a) => (
               <div key={a.id} className="flex items-start gap-3 p-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-ink">{a.kind === "builtin" ? <NotebookPen className="size-5" aria-hidden /> : <Plug className="size-5" aria-hidden />}</span>
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-ink">{a.kind === "builtin" ? ((a.icon === "repeat" ? <Repeat className="size-5" aria-hidden /> : a.icon === "globe" ? <Globe className="size-5" aria-hidden /> : null) ?? <NotebookPen className="size-5" aria-hidden />) : <Plug className="size-5" aria-hidden />}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><h2 className="text-[14px] font-semibold">{a.name}</h2>{a.kind === "plugin" ? <Badge tone="neutral">Plugin{a.version ? ` v${a.version}` : ""}</Badge> : <Badge tone="ok">Bawaan</Badge>}</div>
                   <p className="mt-0.5 text-[13px] text-muted">{a.description || "Tanpa deskripsi."}</p>

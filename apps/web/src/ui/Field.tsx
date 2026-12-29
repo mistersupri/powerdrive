@@ -25,3 +25,11 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
     </button>
   );
 }
+
+/** A switch with its text beside it (the plain Switch only labels itself for screen readers). */
+export function SwitchRow({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <div className="flex items-start gap-3"><Switch checked={checked} onChange={onChange} label={label} />
+      <button type="button" tabIndex={-1} onClick={() => onChange(!checked)} className="min-w-0 text-left"><span className="block text-[13px] font-medium">{label}</span>{hint && <span className="block text-[12px] text-muted">{hint}</span>}</button></div>
+  );
+}

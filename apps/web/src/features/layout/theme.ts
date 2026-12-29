@@ -42,3 +42,14 @@ export function useTheme() {
   useEffect(() => { const f = () => setState({ t: read(), id: document.documentElement.dataset.theme ?? read() }); window.addEventListener("sd-theme", f); return () => window.removeEventListener("sd-theme", f); }, []);
   return { theme: state.t, themeId: state.id, toggle: () => setTheme(state.t === "dark" ? "light" : "dark") };
 }
+
+/** Remembers how the page looks now and returns a function that puts exactly that back (for previews, and for public pages that wear their own theme). */
+export function snapshotTheme() {
+  const r = document.documentElement; const snap = { dark: r.classList.contains("dark"), tid: r.dataset.theme, css: document.getElementById("sd-theme-vars")?.textContent ?? null };
+  return () => {
+    r.classList.toggle("dark", snap.dark); document.getElementById("sd-theme-vars")?.remove();
+    if (snap.tid) r.dataset.theme = snap.tid; else delete r.dataset.theme;
+    if (snap.css) { const st = document.createElement("style"); st.id = "sd-theme-vars"; st.textContent = snap.css; document.head.appendChild(st); }
+    window.dispatchEvent(new Event("sd-theme"));
+  };
+}
